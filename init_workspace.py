@@ -2,11 +2,9 @@
 """
 init_workspace.py
 -----------------
-Creates a standardized DevOps development workspace.
+Creates a standardized DevOps development workspace under ~/DevOps/dev.
 
 Safe to re-run on an existing workspace — nothing is overwritten.
-Intended to live in ~/OneDrive_<account>/DevOps/ alongside the other
-bootstrap scripts.
 
 Usage:
     python3 init_workspace.py
@@ -20,7 +18,6 @@ import argparse
 import sys
 from pathlib import Path
 
-# Allow running from the DevOps/ directory without installation
 sys.path.insert(0, str(Path(__file__).parent))
 
 from lib.workspace import (
@@ -35,15 +32,7 @@ from lib.workspace import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Workspace folder structure
-# ---------------------------------------------------------------------------
-
 def get_workspace_dirs(base: Path) -> list[Path]:
-    """
-    Return the full list of directories that make up the workspace.
-    Order matters — parents before children.
-    """
     return [
         base,
         base / "projects",
@@ -54,7 +43,6 @@ def get_workspace_dirs(base: Path) -> list[Path]:
         base / "docs" / "learning",
         base / "experiments",
         base / "templates",
-        # Templates are seeded here; new_project.py copies from these
         base / "templates" / "project-python",
         base / "templates" / "project-python" / ".vscode",
         base / "templates" / "project-python" / "src",
@@ -94,11 +82,6 @@ def get_workspace_dirs(base: Path) -> list[Path]:
     ]
 
 
-# ---------------------------------------------------------------------------
-# Template seed files
-# Each tuple is (relative_path_inside_template, file_content)
-# ---------------------------------------------------------------------------
-
 TEMPLATE_FILES: dict[str, list[tuple[str, str]]] = {
 
     "project-python": [
@@ -132,8 +115,6 @@ htmlcov/
         (".vscode/settings.json", """\
 {
     // Tell VS Code to use the project-local .venv interpreter.
-    // This prevents VS Code from picking up a system or wrong Python
-    // when multiple versions are installed.
     "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
     "python.terminal.activateEnvironment": true,
     "[python]": {
@@ -302,18 +283,12 @@ Edit `inventory/hosts.yml` with your target hosts.
 ## Usage
 
 ```bash
-# Check syntax
 ansible-playbook playbooks/site.yml --syntax-check
-
-# Dry run
 ansible-playbook playbooks/site.yml --check
-
-# Apply
 ansible-playbook playbooks/site.yml
 ```
 
 ## Vault
-Secrets are stored in `group_vars/all/vault.yml`.
 
 ```bash
 ansible-vault create group_vars/all/vault.yml
@@ -338,8 +313,6 @@ become_method = sudo
 """),
         ("requirements.yml", """\
 ---
-# Ansible Galaxy roles and collections
-# Install with: ansible-galaxy install -r requirements.yml
 roles: []
 
 collections:
@@ -351,21 +324,14 @@ collections:
 all:
   children:
     ungrouped:
-      hosts:
-        # Add your hosts here
-        # example-host:
-        #   ansible_host: 192.168.1.10
-        #   ansible_user: ubuntu
+      hosts: {}
 """),
         ("group_vars/all.yml", """\
 ---
 # Variables applied to all hosts
-# Sensitive values should go in group_vars/all/vault.yml (ansible-vault)
 """),
         ("playbooks/site.yml", """\
 ---
-# site.yml — main entry point
-# Run with: ansible-playbook playbooks/site.yml
 - name: All hosts baseline
   hosts: all
   gather_facts: true
@@ -395,25 +361,14 @@ dist/
 build/
 """),
         (".dockerignore", """\
-# Git
 .git
 .gitignore
-
-# Docs
 docs/
 *.md
-
-# Tests
 tests/
-
-# Editors
 .vscode/
 .idea/
-
-# Logs
 *.log
-
-# Python (if applicable)
 __pycache__/
 .venv/
 *.pyc
@@ -431,21 +386,13 @@ Describe what this containerized project does and why it exists.
 ## Usage
 
 ```bash
-# Build and start
 docker compose up --build
-
-# Start in background
 docker compose up -d
-
-# View logs
 docker compose logs -f
-
-# Stop
 docker compose down
 ```
 
 ## Environment Variables
-Copy `.env.example` to `.env` and fill in values.
 
 ```bash
 cp .env.example .env
@@ -456,34 +403,20 @@ Gotchas, assumptions, caveats.
 """),
         ("Dockerfile", """\
 # syntax=docker/dockerfile:1
-# ---------------------------------------------------------------------------
-# Stage 1: builder
-# ---------------------------------------------------------------------------
 FROM python:3.12-slim AS builder
-
 WORKDIR /app
-
 COPY requirements.txt .
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
-# ---------------------------------------------------------------------------
-# Stage 2: runtime
-# ---------------------------------------------------------------------------
 FROM python:3.12-slim AS runtime
-
 WORKDIR /app
-
 COPY --from=builder /install /usr/local
 COPY src/ ./src/
-
 ENV PYTHONUNBUFFERED=1
-
 CMD ["python3", "src/main.py"]
 """),
         ("docker-compose.yml", """\
 ---
-# docker-compose.yml
-# https://docs.docker.com/compose/compose-file/
 services:
   app:
     build:
@@ -498,19 +431,6 @@ services:
       - "8080:8080"
     volumes:
       - ./config:/app/config:ro
-
-# Optional: add a database service below
-# db:
-#   image: postgres:16-alpine
-#   environment:
-#     POSTGRES_DB: appdb
-#     POSTGRES_USER: appuser
-#     POSTGRES_PASSWORD: ${DB_PASSWORD}
-#   volumes:
-#     - pgdata:/var/lib/postgresql/data
-#
-# volumes:
-#   pgdata:
 """),
         (".env.example", """\
 # Copy to .env and fill in real values
@@ -518,7 +438,6 @@ services:
 
 APP_ENV=development
 APP_PORT=8080
-# DB_PASSWORD=changeme
 """),
         ("src/main.py", """\
 \"\"\"Application entry point.\"\"\"
@@ -538,7 +457,7 @@ if __name__ == "__main__":
 
     "project-terraform": [
         (".gitignore", """\
-# Terraform state — never commit real state files
+# Terraform state — never commit
 *.tfstate
 *.tfstate.*
 *.tfstate.backup
@@ -547,7 +466,7 @@ if __name__ == "__main__":
 .terraform/
 .terraform.lock.hcl
 
-# Secrets — never commit
+# Secrets
 *.tfvars
 !*.tfvars.example
 override.tf
@@ -575,67 +494,31 @@ Describe what infrastructure this Terraform project manages.
 
 ## Requirements
 - Terraform >= 1.6
-- Appropriate cloud provider credentials configured
 
 ## Usage
 
 ```bash
-# Initialize
 terraform init
-
-# Plan against dev
-terraform plan -var-file=environments/dev/terraform.tfvars
-
-# Apply to dev
+terraform plan  -var-file=environments/dev/terraform.tfvars
 terraform apply -var-file=environments/dev/terraform.tfvars
-
-# Destroy dev
-terraform destroy -var-file=environments/dev/terraform.tfvars
 ```
-
-## State
-State is stored remotely. See `backend.tf` for configuration.
 
 ## Notes
 Gotchas, assumptions, caveats.
 """),
         ("main.tf", """\
-# main.tf — root module entry point
-# ---------------------------------------------------------------------------
 terraform {
   required_version = ">= 1.6"
 
   required_providers {
-    # Uncomment the provider you need:
-
     # aws = {
     #   source  = "hashicorp/aws"
     #   version = "~> 5.0"
     # }
-
-    # azurerm = {
-    #   source  = "hashicorp/azurerm"
-    #   version = "~> 3.0"
-    # }
-
-    # google = {
-    #   source  = "hashicorp/google"
-    #   version = "~> 5.0"
-    # }
   }
-
-  # Uncomment and configure remote state backend:
-  # backend "s3" {
-  #   bucket = "your-tfstate-bucket"
-  #   key    = "<project-name>/terraform.tfstate"
-  #   region = "us-east-1"
-  # }
 }
 """),
         ("variables.tf", """\
-# variables.tf — input variable declarations
-# ---------------------------------------------------------------------------
-
 variable "environment" {
   description = "Deployment environment (dev, staging, prod)"
   type        = string
@@ -652,38 +535,18 @@ variable "project_name" {
 }
 """),
         ("outputs.tf", """\
-# outputs.tf — output value declarations
-# ---------------------------------------------------------------------------
-# Example:
-# output "instance_ip" {
-#   description = "Public IP of the instance"
-#   value       = aws_instance.main.public_ip
+# output "example" {
+#   description = "Example output"
+#   value       = ""
 # }
 """),
-        ("environments/dev/terraform.tfvars", """\
-environment  = "dev"
-project_name = "<project-name>"
-"""),
-        ("environments/staging/terraform.tfvars", """\
-environment  = "staging"
-project_name = "<project-name>"
-"""),
-        ("environments/prod/terraform.tfvars", """\
-environment  = "prod"
-project_name = "<project-name>"
-"""),
-        ("environments/dev/terraform.tfvars.example", """\
-# Copy to terraform.tfvars and fill in values
-environment  = "dev"
-project_name = "<project-name>"
-"""),
+        ("environments/dev/terraform.tfvars", 'environment  = "dev"\nproject_name = "<project-name>"\n'),
+        ("environments/staging/terraform.tfvars", 'environment  = "staging"\nproject_name = "<project-name>"\n'),
+        ("environments/prod/terraform.tfvars", 'environment  = "prod"\nproject_name = "<project-name>"\n'),
+        ("environments/dev/terraform.tfvars.example", '# Copy to terraform.tfvars\nenvironment  = "dev"\nproject_name = "<project-name>"\n'),
     ],
 }
 
-
-# ---------------------------------------------------------------------------
-# Root workspace README
-# ---------------------------------------------------------------------------
 
 ROOT_README = """\
 # DevOps Workspace
@@ -708,79 +571,54 @@ dev/
 
 ```bash
 python3 new_project.py --name my-project --type python
-python3 new_project.py --name infra-baseline --type terraform --initial-commit
+python3 new_project.py --name infra --type terraform --initial-commit
 ```
 
 ## Available project types
 
-| Type        | Description                        |
-| ----------- | ---------------------------------- |
-| python      | Python project with venv layout    |
-| bash        | Shell scripting project            |
-| generic     | Language-agnostic starter          |
-| ansible     | Ansible automation (best-practice layout) |
-| docker      | Containerized application          |
-| terraform   | Infrastructure as Code             |
+| Type      | Description                              |
+| --------- | ---------------------------------------- |
+| python    | Python project with venv layout          |
+| bash      | Shell scripting project                  |
+| generic   | Language-agnostic starter                |
+| ansible   | Ansible automation (best-practice layout)|
+| docker    | Containerized application                |
+| terraform | Infrastructure as Code                   |
 
 ## Validating the workspace
 
 ```bash
 python3 test_workspace.py
 ```
-
-## Notes
-
-- One project per Git repository
-- Markdown-first documentation
-- Experiments are not production
 """
 
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Initialize a standardized DevOps development workspace.",
+        epilog="Examples:\n  python3 init_workspace.py\n  python3 init_workspace.py --dry-run",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  python3 init_workspace.py
-  python3 init_workspace.py --workspace ~/MyWorkspace
-  python3 init_workspace.py --dry-run
-""",
     )
-    parser.add_argument(
-        "--workspace",
-        metavar="PATH",
-        help="Override workspace root path (default: auto-detected OneDrive or ~/DevOps/dev)",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Show what would be created without making any changes",
-    )
+    parser.add_argument("--workspace", metavar="PATH",
+                        help="Override workspace root (default: ~/DevOps/dev)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Show what would be created without making any changes")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-
     workspace = resolve_workspace_path(args.workspace)
 
     header("DevOps Workspace Initialization")
     info(f"  Workspace: {workspace}")
-
     if args.dry_run:
         info("  Mode:      DRY RUN — no changes will be made")
 
-    # 1. Create all directories
     header("Creating workspace directories")
     for d in get_workspace_dirs(workspace):
         ensure_dir(d, dry_run=args.dry_run)
 
-    # 2. Seed template files
     header("Seeding template files")
     for template_name, files in TEMPLATE_FILES.items():
         template_dir = workspace / "templates" / template_name
@@ -789,25 +627,22 @@ def main() -> int:
             dest = template_dir / rel_path
             ensure_file(dest, content, dry_run=args.dry_run)
 
-    # 3. Root README
     header("Workspace README")
     ensure_file(workspace / "README.md", ROOT_README, dry_run=args.dry_run)
 
-    # 4. Git check (informational only — init_workspace doesn't init git)
     header("Environment check")
     if git_available():
         info("  [OK]  git found in PATH")
     else:
         warn("git not found in PATH. Install git before using new_project.py.")
 
-    python_ver = sys.version.split()[0]
-    info(f"  [OK]  Python {python_ver}")
+    import sys as _sys
+    info(f"  [OK]  Python {_sys.version.split()[0]}")
 
     header("Done")
     info("  Workspace is ready.")
-    info(f"  Run: python3 test_workspace.py   to validate")
-    info(f"  Run: python3 new_project.py --help   to create a project")
-
+    info("  Run: python3 test_workspace.py   to validate")
+    info("  Run: python3 new_project.py --help   to create a project")
     return 0
 
 
