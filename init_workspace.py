@@ -2,7 +2,7 @@
 """
 init_workspace.py
 -----------------
-Creates a standardized DevOps development workspace under ~/DevOps/dev.
+Creates a standardized DevOps development workspace under ~/devops/dev.
 
 Safe to re-run on an existing workspace — nothing is overwritten.
 
@@ -600,7 +600,7 @@ def parse_args() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--workspace", metavar="PATH",
-                        help="Override workspace root (default: ~/DevOps/dev)")
+                        help="Override workspace root (default: ~/devops/dev)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Show what would be created without making any changes")
     return parser.parse_args()
