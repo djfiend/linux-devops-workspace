@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from lib.workspace import (
+    copy_if_newer,
     ensure_dir,
     ensure_file,
     error,
@@ -31,6 +32,25 @@ from lib.workspace import (
     git_available,
     uv_available,
 )
+
+# Scripts deployed from the repo into the devops root alongside the workspace.
+_TOOLKIT_FILES = [
+    "init_workspace.py",
+    "new_project.py",
+    "test_workspace.py",
+    "list_projects.py",
+    "lib/workspace.py",
+]
+
+
+def sync_toolkit_files(repo_root: Path, devops_root: Path, dry_run: bool = False) -> None:
+    """Copy toolkit scripts from the repo to devops_root, updating stale copies."""
+    for rel in _TOOLKIT_FILES:
+        src = repo_root / rel
+        if not src.exists():
+            warn(f"  Source not found, skipping: {rel}")
+            continue
+        copy_if_newer(src, devops_root / rel, dry_run=dry_run)
 
 
 def get_workspace_dirs(base: Path) -> list[Path]:
@@ -636,6 +656,14 @@ def main() -> int:
     info(f"  Workspace: {workspace}")
     if args.dry_run:
         info("  Mode:      DRY RUN — no changes will be made")
+
+    repo_root = Path(__file__).parent.resolve()
+    devops_root = workspace.parent
+
+    header("Syncing toolkit files")
+    info(f"  Source:  {repo_root}")
+    info(f"  Target:  {devops_root}")
+    sync_toolkit_files(repo_root, devops_root, dry_run=args.dry_run)
 
     header("Creating workspace directories")
     for d in get_workspace_dirs(workspace):

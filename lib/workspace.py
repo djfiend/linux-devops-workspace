@@ -141,6 +141,29 @@ def ensure_file(path: Path, content: str, dry_run: bool = False) -> bool:
     return True
 
 
+def copy_if_newer(src: Path, dest: Path, dry_run: bool = False) -> bool:
+    """
+    Copy src to dest if dest is missing or src has a newer mtime.
+    Returns True if the file was (or would be) copied.
+    """
+    if dest.exists():
+        if src.stat().st_mtime <= dest.stat().st_mtime:
+            skip(f"  Up-to-date: {dest.name}")
+            return False
+        label = "Updated"
+    else:
+        label = "Installed"
+
+    if dry_run:
+        ok(f"  DryRun:  {label.lower()} {dest.name}")
+        return False
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dest)
+    ok(f"  {label}: {dest}")
+    return True
+
+
 def copy_template(template_path: Path, dest_path: Path, dry_run: bool = False) -> None:
     """
     Copy all files from a template directory into dest_path.
