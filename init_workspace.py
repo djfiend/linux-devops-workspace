@@ -95,6 +95,7 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 *.pyo
+*.pyw
 .venv/
 venv/
 env/
@@ -109,6 +110,8 @@ htmlcov/
 # Editors
 # .vscode/ is intentionally NOT excluded — settings.json is committed
 .idea/
+*.swp
+*~
 
 # Logs
 *.log
