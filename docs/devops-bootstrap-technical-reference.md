@@ -1,46 +1,78 @@
 # DevOps Workspace Bootstrap — Technical Reference
 
-**Version:** 2.1 (Linux Edition)  
+**Version:** 3.0 (uv + pyproject.toml Edition)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
-**Requirements:** Python 3.9+, Git, Linux
+**Requirements:** Python 3.9+, Git, uv, Linux
 
 ---
 
 ## Overview
 
-This toolkit creates and maintains a portable, standardized DevOps development workspace designed to live in an OneDrive-synced folder (via [abraunegg/onedrive](https://github.com/abraunegg/onedrive)) and be re-run safely on any Linux machine.
+This toolkit creates and maintains a portable, standardized DevOps development workspace. It lives in a Git repository (`linux-devops-workspace`) cloned to any machine you work on. Re-running any script on an existing workspace is always safe — nothing is overwritten.
 
 ### Design principles
 
 | Principle | Implementation |
 | --- | --- |
 | Idempotent | Every operation checks before acting — never overwrites |
-| Zero dependencies | Python stdlib only — no `pip install` required |
-| Portable | Self-contained in a single folder; works on any Linux box with Python 3.9+ |
+| Zero runtime dependencies | Python stdlib only for the toolkit itself — no `pip install` required to run the scripts |
+| Portable | Clone the repo and run — works on any Linux box with Python 3.9+ and uv |
 | Deterministic | Same inputs always produce the same workspace |
-| OneDrive-safe | Auto-detects abraunegg/onedrive path layout |
+| Modern Python | Python projects use `pyproject.toml` + `uv` — no `requirements.txt`, no manual venv creation |
+
+---
+
+## Prerequisites
+
+### Git
+
+```bash
+sudo apt install git
+git config --global user.name  "Your Name"
+git config --global user.email "you@example.com"
+```
+
+### uv
+
+`uv` is the Python package and environment manager used by all Python projects in this workspace. It replaces `pip`, `venv`, `pip-tools`, and `pyenv` in a single fast tool.
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+After install, restart your shell or run:
+
+```bash
+source ~/.local/bin/env
+```
+
+Verify:
+
+```bash
+uv --version
+```
 
 ---
 
 ## File structure
 
 ```text
-DevOps/                            ← lives inside your OneDrive sync folder
+linux-devops-workspace/        ← Git repo root (clone this)
 ├── README.md
-├── init_workspace.py              ← workspace creator
-├── new_project.py                 ← project scaffolder
-├── test_workspace.py              ← read-only validator
-├── list_projects.py               ← project listing and status
+├── init_workspace.py          ← workspace creator
+├── new_project.py             ← project scaffolder
+├── test_workspace.py          ← read-only validator
+├── list_projects.py           ← project listing and status
 └── lib/
     ├── __init__.py
-    └── workspace.py               ← shared library
+    └── workspace.py           ← shared library
 ```
 
-After `init_workspace.py` runs, the working area is created:
+After `init_workspace.py` runs, the working area is created under `~/devops/dev/`:
 
 ```text
-DevOps/dev/
-├── projects/                      ← one folder per Git repo
+~/devops/dev/
+├── projects/                  ← one folder per Git repo / project
 ├── docs/
 │   ├── runbooks/
 │   ├── architecture/
@@ -60,7 +92,7 @@ DevOps/dev/
 
 ## lib/workspace.py — shared library
 
-All four scripts import from this module. Understanding it helps with future modifications.
+All four scripts import from this module.
 
 ### Workspace path resolution
 
@@ -68,15 +100,13 @@ All four scripts import from this module. Understanding it helps with future mod
 
 1. `override` argument (from `--workspace` CLI flag)
 2. `DEVOPS_WORKSPACE` environment variable
-3. `~/OneDrive_*/DevOps/dev` — glob match for abraunegg account folders
-4. `~/OneDrive/DevOps/dev` — abraunegg personal account
-5. `~/DevOps/dev` — fallback
+3. `~/devops/dev` — default
 
 ```python
 from lib.workspace import resolve_workspace_path
 
 workspace = resolve_workspace_path()
-# → /home/jjohnson/OneDrive_djfiend@djfiend.com/DevOps/dev
+# → /home/jjohnson/devops/dev
 
 workspace = resolve_workspace_path("/custom/path")
 # → /custom/path
@@ -98,10 +128,16 @@ copy_template(template_path, dest_path, dry_run=False)
 # Preserves hidden files (.gitignore, .env.example, etc.)
 ```
 
+### Tool availability helpers
+
+```python
+git_available()   # → bool: is git in PATH?
+uv_available()    # → bool: is uv in PATH?
+```
+
 ### Git helpers
 
 ```python
-git_available()           # → bool: is git in PATH?
 git_identity_configured() # → bool: are user.name and user.email set?
 git_init(path)            # runs git init if .git doesn't exist
 git_set_remote(path, url) # adds or updates origin remote
@@ -131,15 +167,9 @@ Creates the full workspace directory tree and seeds all template files.
 
 1. Resolves the workspace path
 2. Creates all workspace and template directories (idempotent)
-3. Writes template seed files into `templates/project-*/` — `.gitignore`, `README.md`, starter source files, etc.
+3. Writes template seed files into `templates/project-*/`
 4. Writes a root `README.md` into `dev/`
-5. Reports git and Python availability
-
-### Template content
-
-Template files are embedded directly in `init_workspace.py` as Python strings in the `TEMPLATE_FILES` dictionary. This keeps the bootstrap toolkit self-contained — no external files need to be distributed.
-
-When `init_workspace.py` runs, it writes these strings to disk under `templates/`. From that point, `new_project.py` copies from those on-disk files.
+5. Reports git, uv, and Python availability
 
 ### Usage
 
@@ -157,7 +187,7 @@ Running `init_workspace.py` on an existing workspace is safe. It will print `Exi
 
 ## new_project.py
 
-Scaffolds a new project from a template.
+Scaffolds a new project from a template. For Python projects, automatically creates a `.venv` and installs the project in editable mode using `uv`.
 
 ### What new_project.py does
 
@@ -167,12 +197,30 @@ Scaffolds a new project from a template.
 4. Copies the selected template (skipping existing files)
 5. Replaces `<project-name>` placeholder in all text files
 6. Runs `git init`, optionally sets remote, optionally creates initial commit
+7. **Python projects only:** runs `uv venv` then `uv pip install -e .` automatically
+
+### Python project venv behavior
+
+When `--type python` is used, `new_project.py` automatically:
+
+```bash
+uv venv                  # creates .venv/ using uv
+uv pip install -e .      # installs the project in editable mode from pyproject.toml
+```
+
+This means VS Code will find a fully working interpreter at `.venv/bin/python` immediately — no manual setup required.
+
+To skip this (e.g. on a machine where you're only browsing the code):
+
+```bash
+python3 new_project.py --name my-tool --type python --no-uv
+```
 
 ### Placeholder substitution
 
-Every template file that contains the string `<project-name>` gets that string replaced with the real project name at creation time. This applies to `README.md`, `docker-compose.yml`, `variables.tf`, and any other text file in the template.
+Every template file that contains the string `<project-name>` gets that string replaced with the real project name at creation time. This applies to `README.md`, `pyproject.toml`, `docker-compose.yml`, `variables.tf`, and any other text file in the template.
 
-### new_project.py Usage
+### Usage
 
 ```bash
 # Minimal
@@ -180,11 +228,14 @@ python3 new_project.py --name my-tool --type python
 
 # With git remote and initial commit
 python3 new_project.py --name api-service --type docker \
-  --remote https://github.com/org/api-service.git \
+  --remote https://github.com/djfiend/api-service.git \
   --initial-commit
 
 # Skip git entirely
 python3 new_project.py --name scratch --type generic --no-git
+
+# Skip uv venv creation (Python projects only)
+python3 new_project.py --name my-tool --type python --no-uv
 
 # Add missing files to an existing project
 python3 new_project.py --name existing-project --type python --force
@@ -197,7 +248,7 @@ python3 new_project.py --name my-tool --type terraform --dry-run
 
 | Type | Template | Key files |
 | --- | --- | --- |
-| `python` | `project-python` | `.gitignore`, `requirements.txt`, `src/__init__.py`, `tests/` |
+| `python` | `project-python` | `.gitignore`, `pyproject.toml`, `src/__init__.py`, `tests/` |
 | `bash` | `project-bash` | `scripts/main.sh`, `scripts/lib.sh` |
 | `generic` | `project-generic` | `.gitignore`, `README.md` |
 | `ansible` | `project-ansible` | `ansible.cfg`, `requirements.yml`, `inventory/hosts.yml`, `group_vars/all.yml`, `playbooks/site.yml` |
@@ -215,9 +266,9 @@ Read-only workspace validator. Makes no changes.
 - Workspace root exists
 - All standard directories (`projects/`, `docs/runbooks/`, etc.)
 - All 6 template directories with their subdirectories
-- All template seed files (`.gitignore`, `README.md`, type-specific files)
+- All template seed files (`.gitignore`, `README.md`, `pyproject.toml` for Python, type-specific files)
 - Git availability and identity configuration
-- External tools (git, python3, VS Code)
+- External tools: `git` (required), `python3` (required), `uv` (required), `code` (optional)
 - Python version (warns below 3.9, fails below 3.8)
 
 ### Output
@@ -233,12 +284,12 @@ Each check prints one of:
 Final summary line:
 
 ```text
-PASSED  (86 checks, 2 warning(s))
+PASSED  (88 checks, 2 warning(s))
 # or
-FAILED  (3 failure(s), 1 warning(s) out of 86 checks)
+FAILED  (3 failure(s), 1 warning(s) out of 88 checks)
 ```
 
-### test_workspace.py Usage
+### Usage
 
 ```bash
 python3 test_workspace.py
@@ -279,11 +330,11 @@ Project type is inferred from files present — no metadata file required. Detec
 | `terraform` | `main.tf` + `variables.tf` |
 | `ansible` | `ansible.cfg` + `playbooks/` |
 | `docker` | `Dockerfile` + `docker-compose.yml` |
-| `python` | `requirements.txt` + `src/__init__.py` |
+| `python` | `pyproject.toml` + `src/__init__.py` |
 | `bash` | `scripts/main.sh` |
 | `generic` | fallback if nothing above matches |
 
-### list_projects.py Usage
+### Usage
 
 ```bash
 # List all projects
@@ -291,7 +342,6 @@ python3 list_projects.py
 
 # Filter by type
 python3 list_projects.py --type python
-python3 list_projects.py --type terraform
 
 # Show project path and remote URL
 python3 list_projects.py --verbose
@@ -301,8 +351,6 @@ python3 list_projects.py --workspace /custom/path
 ```
 
 ### Summary line
-
-The output always ends with a count breakdown:
 
 ```text
 6 projects  —  2 python, 1 bash, 1 ansible, 1 docker, 1 terraform
@@ -321,7 +369,7 @@ project-python/
 ├── .vscode/
 │   └── settings.json   VS Code interpreter path + format-on-save settings
 ├── README.md
-├── requirements.txt
+├── pyproject.toml      PEP 517/518 project definition — replaces requirements.txt
 ├── src/
 │   └── __init__.py
 ├── docs/
@@ -331,7 +379,45 @@ project-python/
     └── test_placeholder.py
 ```
 
-**VS Code integration note:** `.vscode/settings.json` is committed to Git deliberately. It sets `python.defaultInterpreterPath` to `${workspaceFolder}/.venv/bin/python` so VS Code always picks the project-local virtual environment, regardless of what other Python versions are installed on the system. The `.venv/` directory itself remains in `.gitignore` and is never committed.
+**pyproject.toml structure:**
+
+```toml
+[project]
+name = "my-project"
+version = "0.1.0"
+description = ""
+requires-python = ">=3.9"
+dependencies = []          # ← add runtime deps here
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project.optional-dependencies]
+dev = [
+    "pytest",              # ← add dev-only deps here
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+```
+
+**Adding dependencies:**
+
+```bash
+# Runtime dependency
+uv pip install requests
+# Then add to pyproject.toml [project] dependencies = ["requests>=2.31"]
+
+# Dev dependency (test tools, linters)
+uv pip install pytest
+# Add to [project.optional-dependencies] dev = ["pytest"]
+
+# Install everything including dev deps
+uv pip install -e ".[dev]"
+```
+
+**VS Code integration note:** `.vscode/settings.json` is committed to Git deliberately. It sets `python.defaultInterpreterPath` to `${workspaceFolder}/.venv/bin/python` so VS Code always picks the project-local virtual environment. The `.venv/` directory itself remains in `.gitignore` and is never committed.
 
 ### project-bash
 
@@ -388,7 +474,7 @@ project-docker/
 ├── Dockerfile          Multi-stage build (builder + runtime)
 ├── docker-compose.yml  App service, commented DB example
 ├── .env.example
-├── requirements.txt
+├── requirements.txt    Docker images still use requirements.txt (pip inside container)
 ├── src/
 │   └── main.py
 ├── docs/
@@ -396,6 +482,8 @@ project-docker/
 ├── tests/
 └── config/
 ```
+
+> **Note:** Docker projects retain `requirements.txt` because the `pip install` runs *inside the container image build*, not in a local venv. `uv` is for local development environments.
 
 ### project-terraform
 
@@ -425,8 +513,16 @@ project-terraform/
 ### First-time setup on a new machine
 
 ```bash
-cd ~/OneDrive_you@domain.com/DevOps
-chmod +x init_workspace.py new_project.py test_workspace.py list_projects.py
+# Install prerequisites
+sudo apt install git python3
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source ~/.local/bin/env
+
+# Clone the workspace toolkit
+git clone https://github.com/djfiend/linux-devops-workspace.git ~/devops/linux-devops-workspace
+cd ~/devops/linux-devops-workspace
+
+# Initialize the workspace
 python3 init_workspace.py
 python3 test_workspace.py
 ```
@@ -435,11 +531,26 @@ python3 test_workspace.py
 
 ```bash
 python3 new_project.py --name my-tool --type python \
-  --remote https://github.com/yourname/my-tool.git \
+  --remote https://github.com/djfiend/my-tool.git \
   --initial-commit
 
-cd ~/OneDrive_you@domain.com/DevOps/dev/projects/my-tool
-git push -u origin master
+# uv venv and uv pip install -e . run automatically
+# Open in VS Code — interpreter is already configured
+code ~/devops/dev/projects/my-tool
+git -C ~/devops/dev/projects/my-tool push -u origin main
+```
+
+### Add a dependency to a Python project
+
+```bash
+cd ~/devops/dev/projects/my-tool
+source .venv/bin/activate
+
+# Install and record in pyproject.toml manually
+uv pip install requests
+
+# Or install dev dependencies
+uv pip install -e ".[dev]"
 ```
 
 ### Add a documentation project
@@ -449,22 +560,17 @@ python3 new_project.py --name exchange-runbooks --type generic --initial-commit
 # Drop .md files into projects/exchange-runbooks/docs/
 ```
 
-### Scaffold without git
+### Scaffold without git or uv
 
 ```bash
-python3 new_project.py --name throwaway-test --type python --no-git
+python3 new_project.py --name throwaway-test --type python --no-git --no-uv
 ```
 
 ### List all projects and their status
 
 ```bash
-# Quick overview
 python3 list_projects.py
-
-# Show only Python projects
 python3 list_projects.py --type python
-
-# Show paths and remotes
 python3 list_projects.py --verbose
 ```
 
@@ -473,10 +579,10 @@ python3 list_projects.py --verbose
 ```bash
 # One-time
 python3 new_project.py --name my-project --type python \
-  --workspace /mnt/external/DevOps/dev
+  --workspace /mnt/external/devops/dev
 
 # Permanent (add to ~/.bashrc)
-export DEVOPS_WORKSPACE=/mnt/external/DevOps/dev
+export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 ```
 
 ---
@@ -489,10 +595,13 @@ export DEVOPS_WORKSPACE=/mnt/external/DevOps/dev
 | `Project directory already exists` | Folder exists from previous run | Use `--force` to add missing files |
 | `git commit failed` | git identity not configured | `git config --global user.name/email` |
 | `[WARN] git identity not configured` | test_workspace warning | Configure git identity (non-fatal) |
-| Scripts can't find `lib/workspace.py` | Running from wrong directory | `cd` to the `DevOps/` folder first |
-| OneDrive path not detected | Non-standard sync path | Set `DEVOPS_WORKSPACE` env var |
-| `no venv` in list_projects output | `.venv/` not created yet | Open project in VS Code — it will prompt to create the venv |
-| Wrong Python interpreter in VS Code | `.vscode/settings.json` missing | Re-run `new_project.py --force` to add missing template files |
+| Scripts can't find `lib/workspace.py` | Running from wrong directory | `cd` to the repo root first |
+| `[FAIL] Tool: uv` | uv not installed | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| `uv venv failed` | uv installed but not in PATH for this shell | `source ~/.local/bin/env` or restart shell |
+| `No module named pip` in VS Code | Python 3.14 doesn't bundle pip in venv | Run `uv venv` — uv handles this automatically |
+| `no venv` in list_projects output | `.venv/` not created yet | `cd` into project and run `uv venv && uv pip install -e .` |
+| Wrong Python interpreter in VS Code | `.vscode/settings.json` missing | Re-run `new_project.py --force` to restore template files |
+| `[FAIL] project-python/pyproject.toml` | Old workspace seeded with requirements.txt | Delete old template file, re-run `init_workspace.py` |
 
 ---
 
@@ -513,3 +622,23 @@ export DEVOPS_WORKSPACE=/mnt/external/DevOps/dev
 ### Modifying an existing template
 
 Template content lives in the `TEMPLATE_FILES` dictionary in `init_workspace.py`. Edit the string there, then run `init_workspace.py` — it only writes files that don't exist yet, so existing workspaces won't be affected unless you manually delete the template file first.
+
+### Migrating an existing Python project from requirements.txt to pyproject.toml
+
+If you have a Python project created before v3.0 that still uses `requirements.txt`:
+
+```bash
+cd ~/devops/dev/projects/my-old-project
+
+# Create pyproject.toml (copy the template and edit)
+cp ~/devops/dev/templates/project-python/pyproject.toml .
+# Edit pyproject.toml: set name, add your dependencies
+
+# Create the venv with uv
+uv venv
+source .venv/bin/activate
+uv pip install -e .
+
+# Optionally remove requirements.txt once migrated
+rm requirements.txt
+```

@@ -94,7 +94,7 @@ TEMPLATE_SUBDIRS: dict[str, list[str]] = {
 
 TEMPLATE_FILES: dict[str, list[str]] = {
     "project-python":    [".gitignore", ".vscode/settings.json", "README.md",
-                          "requirements.txt", "src/__init__.py", "tests/__init__.py"],
+                          "pyproject.toml", "src/__init__.py", "tests/__init__.py"],
     "project-bash":      [".gitignore", "README.md", "scripts/main.sh", "scripts/lib.sh"],
     "project-generic":   [".gitignore", "README.md"],
     "project-ansible":   [".gitignore", "README.md", "ansible.cfg", "requirements.yml",
@@ -108,9 +108,10 @@ TEMPLATE_FILES: dict[str, list[str]] = {
 }
 
 TOOL_CHECKS = [
-    ("git",     "Install with: sudo apt install git"),
-    ("python3", "Install with: sudo apt install python3"),
-    ("code",    "Optional: VS Code — https://code.visualstudio.com/"),
+    ("git",     "Install with: sudo apt install git",                          False),
+    ("python3", "Install with: sudo apt install python3",                      False),
+    ("uv",      "Install with: curl -LsSf https://astral.sh/uv/install.sh | sh", False),
+    ("code",    "Optional: VS Code — https://code.visualstudio.com/",          True),
 ]
 
 
@@ -176,15 +177,15 @@ def check_git(suite: TestSuite) -> None:
 
 
 def check_tools(suite: TestSuite) -> None:
-    for tool, hint in TOOL_CHECKS:
+    for tool, hint, optional in TOOL_CHECKS:
         path = shutil.which(tool)
         if path:
             suite.ok(f"Tool: {tool}", path)
         else:
-            if tool in ("git", "python3"):
-                suite.fail(f"Tool: {tool}", hint)
-            else:
+            if optional:
                 suite.warn(f"Tool: {tool} (optional)", hint)
+            else:
+                suite.fail(f"Tool: {tool}", hint)
 
 
 def check_python_version(suite: TestSuite) -> None:

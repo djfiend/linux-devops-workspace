@@ -27,11 +27,13 @@ from lib.workspace import (
     error,
     get_template_path,
     git_available,
+    uv_available,
     git_init,
     git_initial_commit,
     git_set_remote,
     header,
     info,
+    ok,
     resolve_workspace_path,
     skip,
     VALID_TYPES,
@@ -51,7 +53,7 @@ def validate_name(name: str) -> None:
 
 
 README_TEMPLATES: dict[str, str] = {
-    "python": "# {name}\n\n## Purpose\nDescribe what this project does.\n\n## Setup\n\n```bash\npython3 -m venv .venv\nsource .venv/bin/activate\npip install -r requirements.txt\n```\n\n## Usage\nHow to run it.\n",
+    "python": "# {name}\n\n## Purpose\nDescribe what this project does.\n\n## Setup\n\n```bash\nuv venv\nsource .venv/bin/activate\nuv pip install -e .\n```\n\n## Usage\nHow to run it.\n",
     "bash": "# {name}\n\n## Purpose\nDescribe what this project does.\n\n## Usage\n\n```bash\nbash scripts/main.sh\n```\n",
     "generic": "# {name}\n\n## Purpose\nDescribe what this project does.\n\n## Usage\nHow to run it.\n",
     "ansible": "# {name}\n\n## Purpose\nDescribe what this Ansible project automates.\n\n## Usage\n\n```bash\nansible-playbook playbooks/site.yml\n```\n",
@@ -76,6 +78,8 @@ def parse_args() -> argparse.Namespace:
                         metavar="TYPE", help=f"Template type. One of: {', '.join(VALID_TYPES)}")
     parser.add_argument("--workspace", metavar="PATH", help="Override workspace root")
     parser.add_argument("--no-git", action="store_true", help="Skip all Git operations")
+    parser.add_argument("--no-uv", action="store_true",
+                        help="Skip uv venv creation for Python projects")
     parser.add_argument("--remote", metavar="URL", help="Set the Git remote origin URL")
     parser.add_argument("--initial-commit", action="store_true",
                         help="Stage all files and create initial commit")
@@ -165,6 +169,37 @@ def main() -> int:
                 git_set_remote(project_dir, args.remote, dry_run=args.dry_run)
             if args.initial_commit:
                 git_initial_commit(project_dir, dry_run=args.dry_run)
+
+    if args.type == "python":
+        header("Python environment")
+        if args.no_uv:
+            skip("  uv:      skipped (--no-uv)")
+        elif not uv_available():
+            warn(
+                "uv not found in PATH — skipping venv creation.\n"
+                "  Install: curl -LsSf https://astral.sh/uv/install.sh | sh\n"
+                "  Then run: uv venv && uv pip install -e . inside the project directory."
+            )
+        elif args.dry_run:
+            info("  DryRun:  uv venv")
+            info("  DryRun:  uv pip install -e .")
+        else:
+            import subprocess as _sp
+            info("  Running: uv venv")
+            r = _sp.run(["uv", "venv"], cwd=project_dir, capture_output=True, text=True)
+            if r.returncode != 0:
+                warn(f"uv venv failed: {r.stderr.strip()}")
+            else:
+                ok("  uv:      .venv created")
+                info("  Running: uv pip install -e .")
+                r2 = _sp.run(
+                    ["uv", "pip", "install", "-e", "."],
+                    cwd=project_dir, capture_output=True, text=True
+                )
+                if r2.returncode != 0:
+                    warn(f"uv pip install failed: {r2.stderr.strip()}")
+                else:
+                    ok("  uv:      project installed in editable mode")
 
     header("Done")
     info(f"  Project ready: {project_dir}")

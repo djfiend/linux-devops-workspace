@@ -33,7 +33,7 @@ _TYPE_SIGNATURES: list[tuple[str, list[str]]] = [
     ("terraform", ["main.tf", "variables.tf"]),
     ("ansible",   ["ansible.cfg", "playbooks"]),
     ("docker",    ["Dockerfile", "docker-compose.yml"]),
-    ("python",    ["requirements.txt", "src/__init__.py"]),
+    ("python",    ["pyproject.toml", "src/__init__.py"]),
     ("bash",      ["scripts/main.sh"]),
 ]
 

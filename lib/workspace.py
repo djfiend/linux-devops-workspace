@@ -177,6 +177,10 @@ def git_available() -> bool:
     return shutil.which("git") is not None
 
 
+def uv_available() -> bool:
+    return shutil.which("uv") is not None
+
+
 def git_identity_configured() -> bool:
     """Return True if git user.name and user.email are set globally."""
     try:

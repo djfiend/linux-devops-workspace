@@ -29,6 +29,7 @@ from lib.workspace import (
     resolve_workspace_path,
     warn,
     git_available,
+    uv_available,
 )
 
 
@@ -132,9 +133,9 @@ Describe what this project does and why it exists.
 ## Setup
 
 ```bash
-python3 -m venv .venv
+uv venv
 source .venv/bin/activate
-pip install -r requirements.txt
+uv pip install -e .
 ```
 
 ## Usage
@@ -143,10 +144,28 @@ How to run it.
 ## Notes
 Gotchas, assumptions, caveats.
 """),
-        ("requirements.txt", """\
-# Add project dependencies here
-# Example:
-# requests==2.31.0
+        ("pyproject.toml", """\
+[project]
+name = "<project-name>"
+version = "0.1.0"
+description = ""
+requires-python = ">=3.9"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 """),
         ("src/__init__.py", ""),
         ("tests/__init__.py", ""),
@@ -576,14 +595,14 @@ python3 new_project.py --name infra --type terraform --initial-commit
 
 ## Available project types
 
-| Type      | Description                              |
-| --------- | ---------------------------------------- |
-| python    | Python project with venv layout          |
-| bash      | Shell scripting project                  |
-| generic   | Language-agnostic starter                |
-| ansible   | Ansible automation (best-practice layout)|
-| docker    | Containerized application                |
-| terraform | Infrastructure as Code                   |
+| Type      | Description                                        |
+| --------- | -------------------------------------------------- |
+| python    | Python project with uv venv + pyproject.toml       |
+| bash      | Shell scripting project                            |
+| generic   | Language-agnostic starter                          |
+| ansible   | Ansible automation (best-practice layout)          |
+| docker    | Containerized application                          |
+| terraform | Infrastructure as Code                             |
 
 ## Validating the workspace
 
@@ -635,6 +654,11 @@ def main() -> int:
         info("  [OK]  git found in PATH")
     else:
         warn("git not found in PATH. Install git before using new_project.py.")
+
+    if uv_available():
+        info("  [OK]  uv found in PATH")
+    else:
+        warn("uv not found in PATH. Install uv: curl -LsSf https://astral.sh/uv/install.sh | sh")
 
     import sys as _sys
     info(f"  [OK]  Python {_sys.version.split()[0]}")
