@@ -31,21 +31,13 @@ from lib.workspace import (
     warn,
     git_available,
     uv_available,
+    TOOLKIT_FILES,
 )
-
-# Scripts deployed from the repo into the devops root alongside the workspace.
-_TOOLKIT_FILES = [
-    "init_workspace.py",
-    "new_project.py",
-    "test_workspace.py",
-    "list_projects.py",
-    "lib/workspace.py",
-]
 
 
 def sync_toolkit_files(repo_root: Path, devops_root: Path, dry_run: bool = False) -> None:
     """Copy toolkit scripts from the repo to devops_root, updating stale copies."""
-    for rel in _TOOLKIT_FILES:
+    for rel in TOOLKIT_FILES:
         src = repo_root / rel
         if not src.exists():
             warn(f"  Source not found, skipping: {rel}")

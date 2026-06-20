@@ -1,6 +1,6 @@
 # DevOps Workspace Bootstrap — Technical Reference
 
-**Version:** 3.0 (uv + pyproject.toml Edition)  
+**Version:** 3.1 (toolkit self-sync Edition)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.9+, Git, uv, Linux
 
@@ -57,9 +57,9 @@ uv --version
 ## File structure
 
 ```text
-linux-devops-workspace/        ← Git repo root (clone this)
+linux-devops-workspace/        ← Git repo root (clone this; source of truth)
 ├── README.md
-├── init_workspace.py          ← workspace creator
+├── init_workspace.py          ← workspace creator + toolkit sync
 ├── new_project.py             ← project scaffolder
 ├── test_workspace.py          ← read-only validator
 ├── list_projects.py           ← project listing and status
@@ -68,7 +68,19 @@ linux-devops-workspace/        ← Git repo root (clone this)
     └── workspace.py           ← shared library
 ```
 
-After `init_workspace.py` runs, the working area is created under `~/devops/dev/`:
+After `init_workspace.py` runs, the toolkit scripts are deployed to `~/devops/` and the working area is created under `~/devops/dev/`:
+
+```text
+~/devops/                      ← toolkit deployed here by init_workspace.py
+├── init_workspace.py
+├── new_project.py
+├── test_workspace.py
+├── list_projects.py
+└── lib/
+    └── workspace.py
+```
+
+Scripts at `~/devops/` stay current automatically — each `init_workspace.py` run compares mtimes and overwrites stale copies. After a `git pull` in the repo, re-run `init_workspace.py` to propagate changes.
 
 ```text
 ~/devops/dev/
@@ -123,9 +135,23 @@ ensure_file(path, content, dry_run=False)
 # Writes file only if it does not exist.
 # NEVER overwrites — idempotency is intentional.
 
+copy_if_newer(src, dest, dry_run=False)
+# Copies src → dest only if dest is missing or src has a newer mtime.
+# Used by init_workspace.py to sync toolkit scripts to ~/devops/.
+# Returns True if a copy was made.
+
 copy_template(template_path, dest_path, dry_run=False)
 # Copies all files from template dir to dest, skipping existing files.
 # Preserves hidden files (.gitignore, .env.example, etc.)
+```
+
+### Toolkit registry
+
+```python
+TOOLKIT_FILES   # tuple of relative paths for the 5 scripts deployed to ~/devops/
+                # ("init_workspace.py", "new_project.py", "test_workspace.py",
+                #  "list_projects.py", "lib/workspace.py")
+                # Imported by both init_workspace.py and test_workspace.py.
 ```
 
 ### Tool availability helpers
@@ -166,10 +192,11 @@ Creates the full workspace directory tree and seeds all template files.
 ### What it does
 
 1. Resolves the workspace path
-2. Creates all workspace and template directories (idempotent)
-3. Writes template seed files into `templates/project-*/`
-4. Writes a root `README.md` into `dev/`
-5. Reports git, uv, and Python availability
+2. **Syncs toolkit scripts** from the repo to `workspace.parent/` (`~/devops/`) — installs missing files, overwrites stale copies (mtime-based)
+3. Creates all workspace and template directories (idempotent)
+4. Writes template seed files into `templates/project-*/`
+5. Writes a root `README.md` into `dev/`
+6. Reports git, uv, and Python availability
 
 ### Usage
 
@@ -263,6 +290,7 @@ Read-only workspace validator. Makes no changes.
 
 ### What it checks
 
+- **Toolkit files** at `~/devops/` — all 5 scripts from `TOOLKIT_FILES`; any missing file fails with `run: python3 init_workspace.py`
 - Workspace root exists
 - All standard directories (`projects/`, `docs/runbooks/`, etc.)
 - All 6 template directories with their subdirectories
@@ -519,12 +547,26 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
 # Clone the workspace toolkit
-git clone https://github.com/djfiend/linux-devops-workspace.git ~/devops/linux-devops-workspace
-cd ~/devops/linux-devops-workspace
+git clone https://github.com/djfiend/linux-devops-workspace.git ~/linux-devops-workspace
+cd ~/linux-devops-workspace
 
-# Initialize the workspace
+# Initialize the workspace — also deploys scripts to ~/devops/
 python3 init_workspace.py
 python3 test_workspace.py
+
+# After this point you can run scripts from ~/devops/ directly
+# without needing to be in the repo directory
+python3 ~/devops/init_workspace.py --dry-run
+```
+
+### Updating toolkit scripts after a git pull
+
+```bash
+cd ~/linux-devops-workspace
+git pull
+
+# Propagate changes to ~/devops/
+python3 init_workspace.py
 ```
 
 ### Create a Python project and push to GitHub
@@ -591,6 +633,7 @@ export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
+| `[FAIL] Toolkit: <script>` in test output | Script not deployed to `~/devops/` | Run `python3 init_workspace.py` from the repo |
 | `Template not found` | `init_workspace.py` hasn't been run | Run `python3 init_workspace.py` |
 | `Project directory already exists` | Folder exists from previous run | Use `--force` to add missing files |
 | `git commit failed` | git identity not configured | `git config --global user.name/email` |

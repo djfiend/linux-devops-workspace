@@ -6,14 +6,15 @@ Bootstrap, scaffolding, and validation tooling for a portable DevOps development
 
 ```text
 devops/
-├── README.md
-├── init_workspace.py      ← creates the workspace
+├── init_workspace.py      ← creates the workspace; syncs toolkit scripts here on every run
 ├── new_project.py         ← scaffolds new projects
 ├── test_workspace.py      ← validates workspace health
 ├── list_projects.py       ← project listing and status
 └── lib/
     └── workspace.py       ← shared library (internal)
 ```
+
+The scripts above are deployed automatically from the Git repo each time `init_workspace.py` runs — missing files are installed and stale copies are updated. Run `python3 init_workspace.py` after any `git pull` to propagate updates to `~/devops/`.
 
 After initialization, your working area lives under `devops/dev/`:
 
@@ -84,6 +85,8 @@ python3 new_project.py --name my-first-project --type python --initial-commit
 python3 init_workspace.py [--workspace PATH] [--dry-run]
 ```
 
+Syncs toolkit scripts from the repo to `~/devops/`, creates all workspace directories, and seeds template files. Safe to re-run — nothing is overwritten, stale toolkit copies are updated.
+
 ### `new_project.py`
 
 ```bash
@@ -105,6 +108,8 @@ python3 new_project.py --name NAME --type TYPE [options]
 ```bash
 python3 test_workspace.py [--workspace PATH] [--verbose]
 ```
+
+Validates toolkit files at `~/devops/`, workspace directories, template files, git identity, and required tools. Exits `1` on any failure and prints `run: python3 init_workspace.py` next to each missing item.
 
 ### `list_projects.py`
 
@@ -149,7 +154,8 @@ export DEVOPS_WORKSPACE=/path/to/your/workspace/dev
 - **Idempotent** — safe to re-run; never overwrites existing files
 - **Portable** — works on any Linux machine with Python 3.9+
 - **Zero dependencies** — stdlib only, no pip installs required
+- **Self-updating** — `init_workspace.py` deploys and refreshes toolkit scripts to `~/devops/` on every run; `test_workspace.py` flags missing or undeployed scripts
 
 ---
 
-Workspace model v3.0 — Linux Edition (no cloud sync dependency)
+Workspace model v3.1 — adds toolkit self-sync and toolkit file validation

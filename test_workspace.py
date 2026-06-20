@@ -29,6 +29,7 @@ from lib.workspace import (
     header,
     info,
     resolve_workspace_path,
+    TOOLKIT_FILES,
     VALID_TYPES,
 )
 
@@ -113,6 +114,18 @@ TOOL_CHECKS = [
     ("uv",      "Install with: curl -LsSf https://astral.sh/uv/install.sh | sh", False),
     ("code",    "Optional: VS Code — https://code.visualstudio.com/",          True),
 ]
+
+
+def check_toolkit_files(suite: TestSuite, devops_root: Path) -> None:
+    for rel in TOOLKIT_FILES:
+        path = devops_root / rel
+        if path.is_file():
+            suite.ok(f"Toolkit: {rel}")
+        else:
+            suite.fail(
+                f"Toolkit: {rel}",
+                f"Missing: {path} — run: python3 init_workspace.py",
+            )
 
 
 def check_workspace_root(suite: TestSuite, workspace: Path) -> None:
@@ -215,12 +228,15 @@ def main() -> int:
     header("DevOps Workspace Validation")
     info(f"  Workspace: {workspace}")
 
-    header("Workspace root");       check_workspace_root(suite, workspace)
+    devops_root = workspace.parent
+
+    header("Toolkit files");         check_toolkit_files(suite, devops_root)
+    header("Workspace root");        check_workspace_root(suite, workspace)
     header("Workspace directories"); check_workspace_dirs(suite, workspace)
-    header("Templates");            check_templates(suite, workspace)
-    header("Git");                  check_git(suite)
-    header("Tools");                check_tools(suite)
-    header("Python");               check_python_version(suite)
+    header("Templates");             check_templates(suite, workspace)
+    header("Git");                   check_git(suite)
+    header("Tools");                 check_tools(suite)
+    header("Python");                check_python_version(suite)
 
     header("Results")
     suite.print_results(verbose=args.verbose)

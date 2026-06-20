@@ -297,6 +297,16 @@ def git_initial_commit(project_path: Path, dry_run: bool = False) -> None:
 
 VALID_TYPES = ("python", "bash", "generic", "ansible", "docker", "terraform")
 
+# Toolkit scripts deployed from the repo into the devops root by init_workspace.py.
+# test_workspace.py uses this same list to verify they are present.
+TOOLKIT_FILES = (
+    "init_workspace.py",
+    "new_project.py",
+    "test_workspace.py",
+    "list_projects.py",
+    "lib/workspace.py",
+)
+
 
 def get_template_name(project_type: str) -> str:
     return f"project-{project_type}"
