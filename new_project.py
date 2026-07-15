@@ -28,6 +28,7 @@ from lib.workspace import (
     get_template_path,
     git_available,
     uv_available,
+    git_clone,
     git_init,
     git_initial_commit,
     git_set_remote,
@@ -72,10 +73,16 @@ def parse_args() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=f"Project types: {', '.join(VALID_TYPES)}",
     )
-    parser.add_argument("--name", "-n", required=True, metavar="NAME",
-                        help="Project name (kebab-case recommended)")
+    parser.add_argument("--name", "-n", metavar="NAME",
+                        help="Project name (kebab-case recommended). "
+                             "Required unless --clone is given, in which case it defaults "
+                             "to the repo name from the URL.")
     parser.add_argument("--type", "-t", choices=VALID_TYPES, default="generic",
                         metavar="TYPE", help=f"Template type. One of: {', '.join(VALID_TYPES)}")
+    parser.add_argument("--clone", metavar="URL",
+                        help="Clone an existing repo into projects/<name> instead of "
+                             "scaffolding from a template. --type/--initial-commit/--remote "
+                             "are ignored in this mode.")
     parser.add_argument("--workspace", metavar="PATH", help="Override workspace root")
     parser.add_argument("--no-git", action="store_true", help="Skip all Git operations")
     parser.add_argument("--no-uv", action="store_true",
@@ -109,10 +116,52 @@ def _replace_placeholders(project_dir: Path, name: str) -> None:
             pass
 
 
+def _name_from_clone_url(url: str) -> str:
+    return url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
+
+
 def main() -> int:
     args = parse_args()
-    workspace   = resolve_workspace_path(args.workspace)
-    projects    = workspace / "projects"
+    workspace = resolve_workspace_path(args.workspace)
+    projects  = workspace / "projects"
+
+    if args.clone:
+        name = args.name or _name_from_clone_url(args.clone)
+        project_dir = projects / name
+
+        header("Clone Existing Project")
+        info(f"  Name:      {name}")
+        info(f"  Source:    {args.clone}")
+        info(f"  Workspace: {workspace}")
+        info(f"  Path:      {project_dir}")
+        if args.dry_run:
+            info("  Mode:      DRY RUN")
+
+        validate_name(name)
+
+        if project_dir.exists():
+            error(f"Project directory already exists: {project_dir}")
+            return 1
+
+        if not git_available():
+            error("git not found in PATH — cannot clone.")
+            return 1
+
+        header("Cloning repository")
+        ensure_dir(projects, dry_run=args.dry_run)
+        if not git_clone(args.clone, project_dir, dry_run=args.dry_run):
+            if not args.dry_run:
+                return 1
+
+        header("Done")
+        info(f"  Project ready: {project_dir}")
+        info(f"  Open with:     code {project_dir}")
+        return 0
+
+    if not args.name:
+        error("--name is required unless --clone is given.")
+        return 1
+
     project_dir = projects / args.name
 
     header("New Project")

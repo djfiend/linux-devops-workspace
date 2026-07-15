@@ -50,7 +50,7 @@ def _git(args: list[str], cwd: Path) -> tuple[int, str]:
     return result.returncode, result.stdout.strip()
 
 
-def get_git_info(project_path: Path) -> dict:
+def get_git_info(project_path: Path, fetch: bool = False) -> dict:
     info_dict: dict = {
         "initialized": False, "branch": None, "remote": None,
         "is_dirty": False, "last_commit": None, "ahead_behind": None,
@@ -67,6 +67,11 @@ def get_git_info(project_path: Path) -> dict:
     rc, remote = _git(["remote", "get-url", "origin"], project_path)
     if rc == 0:
         info_dict["remote"] = remote
+
+    if fetch and info_dict["remote"]:
+        rc, _ = _git(["fetch", "--quiet", "origin"], project_path)
+        if rc != 0:
+            warn(f"  fetch failed for {project_path.name}")
 
     rc, status = _git(["status", "--porcelain"], project_path)
     if rc == 0:
@@ -101,7 +106,7 @@ class Project:
     has_venv: bool   = False
 
 
-def scan_projects(workspace: Path, filter_type: str | None = None) -> list[Project]:
+def scan_projects(workspace: Path, filter_type: str | None = None, fetch: bool = False) -> list[Project]:
     projects_dir = workspace / "projects"
     if not projects_dir.is_dir():
         return []
@@ -119,7 +124,7 @@ def scan_projects(workspace: Path, filter_type: str | None = None) -> list[Proje
             name     = entry.name,
             path     = entry,
             type     = project_type,
-            git      = get_git_info(entry),
+            git      = get_git_info(entry, fetch=fetch),
             has_venv = (entry / ".venv").is_dir(),
         ))
     return projects
@@ -202,6 +207,8 @@ def parse_args() -> argparse.Namespace:
                         metavar="TYPE", help="Filter by project type")
     parser.add_argument("--verbose", "-v", action="store_true",
                         help="Show project path and remote URL")
+    parser.add_argument("--fetch", action="store_true",
+                        help="Fetch from origin before computing ahead/behind status (slower, network required)")
     return parser.parse_args()
 
 
@@ -219,7 +226,7 @@ def main() -> int:
         warn("Projects directory not found. Run: python3 init_workspace.py")
         return 1
 
-    projects = scan_projects(workspace, filter_type=args.type)
+    projects = scan_projects(workspace, filter_type=args.type, fetch=args.fetch)
     print()
 
     if not projects:

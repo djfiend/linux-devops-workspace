@@ -268,6 +268,32 @@ def git_set_remote(project_path: Path, remote_url: str, dry_run: bool = False) -
         ok(f"  Git:     added remote origin → {remote_url}")
 
 
+def git_clone(remote_url: str, dest_path: Path, dry_run: bool = False) -> bool:
+    """
+    Clone an existing repo into dest_path. Returns True on success.
+
+    Unlike git_run(), this does NOT capture stdout/stderr. Private repos may
+    need an interactive credential prompt (HTTPS via a credential manager) or
+    an SSH passphrase / host-key confirmation — capturing output would swallow
+    that prompt, leaving the process apparently hung with no visible cause.
+    Inheriting the parent's stdio lets Git's own prompt reach the terminal.
+    """
+    if dry_run:
+        ok(f"  DryRun:  git clone {remote_url} {dest_path}")
+        return False
+
+    info("  If this is a private repo, you may be prompted to authenticate "
+         "(SSH passphrase, or an HTTPS credential manager/browser login).")
+
+    result = subprocess.run(["git", "clone", remote_url, str(dest_path)], cwd=dest_path.parent)
+    if result.returncode != 0:
+        error(f"git clone failed (exit code {result.returncode}) — see Git's output above.")
+        return False
+
+    ok(f"  Git:     cloned {remote_url}")
+    return True
+
+
 def git_initial_commit(project_path: Path, dry_run: bool = False) -> None:
     if dry_run:
         ok("  DryRun:  git add -A && git commit -m 'Initial commit'")

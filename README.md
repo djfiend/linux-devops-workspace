@@ -75,6 +75,31 @@ git config --global user.email "you@example.com"
 python3 new_project.py --name my-first-project --type python --initial-commit
 ```
 
+### Optional — skip typing `python3` every time
+
+Add an alias to `~/.bashrc` or `~/.zshrc` (adjust the path if your toolkit lives elsewhere):
+
+```bash
+alias newproj="python3 ~/devops/new_project.py"
+alias projs="python3 ~/devops/list_projects.py"
+alias wscheck="python3 ~/devops/test_workspace.py"
+```
+
+---
+
+## Bringing an existing repo into the workspace
+
+To pull an existing project into `projects/` instead of scaffolding a new one:
+
+```bash
+python3 new_project.py --clone git@github.com:org/repo.git
+python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
+```
+
+This clones straight into `projects/<name>` (name defaults to the repo name from the URL) and skips templating entirely — no `--type`, `--initial-commit`, or `--remote` needed. `list_projects.py` will pick it up automatically via file-signature detection.
+
+Don't use `--remote URL` for this — that flag only sets `origin` on a freshly-scaffolded, empty repo.
+
 ---
 
 ## Script reference
@@ -95,10 +120,11 @@ python3 new_project.py --name NAME --type TYPE [options]
 
 | Flag | Description |
 | --- | --- |
-| `--name NAME` | Project name, kebab-case recommended |
+| `--name NAME` | Project name, kebab-case recommended. Optional with `--clone` (defaults to the repo name from the URL) |
 | `--type TYPE` | Template type (see below) |
+| `--clone URL` | Clone an existing repo into `projects/<name>` instead of scaffolding a template |
 | `--no-git` | Skip all Git operations |
-| `--remote URL` | Set the Git remote origin URL |
+| `--remote URL` | Set the Git remote origin URL (scaffolded projects only, not `--clone`) |
 | `--initial-commit` | Stage everything and create an initial commit |
 | `--force` | Allow running on an existing directory |
 | `--dry-run` | Preview without making changes |
@@ -114,8 +140,10 @@ Validates toolkit files at `~/devops/`, workspace directories, template files, g
 ### `list_projects.py`
 
 ```bash
-python3 list_projects.py [--type TYPE] [--verbose]
+python3 list_projects.py [--type TYPE] [--verbose] [--fetch]
 ```
+
+`--fetch` runs `git fetch origin` in each project before computing ahead/behind counts — slower and requires network, but avoids stale status.
 
 ---
 

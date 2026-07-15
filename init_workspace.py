@@ -608,6 +608,14 @@ python3 new_project.py --name my-project --type python
 python3 new_project.py --name infra --type terraform --initial-commit
 ```
 
+## Bringing an existing repo in
+
+```bash
+python3 new_project.py --clone git@github.com:org/repo.git
+```
+
+Clones straight into `projects/<name>` (name defaults to the URL's repo name), skipping templating. Don't use `--remote` for this — that's for setting `origin` on a freshly-scaffolded, empty repo.
+
 ## Available project types
 
 | Type      | Description                                        |

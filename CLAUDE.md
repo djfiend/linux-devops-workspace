@@ -22,9 +22,14 @@ python3 new_project.py --name my-tool --type python
 python3 new_project.py --name infra --type terraform --initial-commit
 python3 new_project.py --name my-tool --type python --no-uv   # skip venv creation
 
+# Bring an existing repo into the workspace (clones straight into projects/<name>)
+python3 new_project.py --clone git@github.com:org/repo.git
+python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
+
 # List projects with git/venv status
 python3 list_projects.py
 python3 list_projects.py --type python --verbose
+python3 list_projects.py --fetch   # refresh ahead/behind counts from origin first
 ```
 
 No build step and no test runner — `test_workspace.py` is the validation suite for the workspace layout, not a Python unit test file.
@@ -35,7 +40,7 @@ All four scripts (`init_workspace.py`, `new_project.py`, `test_workspace.py`, `l
 
 - **Path resolution**: `resolve_workspace_path()` — priority: `--workspace` arg → `$DEVOPS_WORKSPACE` → `~/devops/dev`
 - **Idempotent filesystem helpers**: `ensure_dir()`, `ensure_file()`, `copy_template()` — never overwrite, always check first
-- **Git helpers**: `git_init()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()`
+- **Git helpers**: `git_init()`, `git_clone()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()`
 - **Color output**: `info/ok/skip/warn/error/header()` — auto-disabled when stdout is not a tty
 - **Template registry**: `VALID_TYPES` tuple — the single source of truth for which project types exist
 
@@ -44,6 +49,8 @@ All four scripts (`init_workspace.py`, `new_project.py`, `test_workspace.py`, `l
 Templates live in `~/devops/dev/templates/project-<type>/` after `init_workspace.py` seeds them. Template file content is defined inline in `TEMPLATE_FILES` dict inside `init_workspace.py`. `new_project.py` calls `copy_template()` to copy from the template dir to `dev/projects/<name>/`, then replaces `<project-name>` placeholder strings in all copied text files.
 
 **Python projects** get special treatment: `new_project.py` automatically runs `uv venv` and `uv pip install -e .` unless `--no-uv` is passed. Projects use `pyproject.toml` + `hatchling`, not `requirements.txt`. Docker projects retain `requirements.txt` because `pip` runs inside the container build, not in a local venv.
+
+`new_project.py --clone URL` is a separate mode from template scaffolding: it `git clone`s an existing repo straight into `projects/<name>` and skips templating, `--type`, `--initial-commit`, and `--remote` entirely. Don't confuse it with `--remote URL`, which only sets `origin` on a freshly-scaffolded (empty) repo — running `--remote` against an existing repo's history is not what it's for.
 
 ### Adding a new template type
 
