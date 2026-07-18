@@ -20,7 +20,7 @@ htmlcov/
 
 # Editors
 # .vscode/ is intentionally NOT excluded — settings.json is committed
-.code-workspace
+*.code-workspace
 .idea/
 *.swp
 *~
