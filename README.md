@@ -102,6 +102,20 @@ Don't use `--remote URL` for this — that flag only sets `origin` on a freshly-
 
 ---
 
+## Agent instructions
+
+Every scaffolded project (not `--clone`d ones) gets [`AGENTS.md`](https://agents.md)
+as the single source of truth for coding-agent instructions, plus small redirect
+files so tool-specific readers find it automatically: `CLAUDE.md` (Claude Code's
+`@AGENTS.md` import syntax), `.github/copilot-instructions.md`, `GEMINI.md`, and
+`.clinerules`. Edit `AGENTS.md` only — the redirects never need to change.
+
+If a project's `AGENTS.md` looks unusually thin, its local template predates this
+feature; run `python3 init_workspace.py` to seed the full version, then re-scaffold
+or hand-edit the project's copy.
+
+---
+
 ## Script reference
 
 ### `init_workspace.py`
