@@ -52,13 +52,17 @@ Templates live in `~/devops/dev/templates/project-<type>/` after `init_workspace
 
 `new_project.py --clone URL` is a separate mode from template scaffolding: it `git clone`s an existing repo straight into `projects/<name>` and skips templating, `--type`, `--initial-commit`, and `--remote` entirely. Don't confuse it with `--remote URL`, which only sets `origin` on a freshly-scaffolded (empty) repo — running `--remote` against an existing repo's history is not what it's for.
 
+### Agent instruction files
+
+Every scaffolded project gets [AGENTS.md](https://agents.md) as the canonical source of truth for coding-agent instructions, plus redirect stubs so tool-specific readers find it: `CLAUDE.md` (uses Claude Code's `@AGENTS.md` import syntax), `.github/copilot-instructions.md`, `GEMINI.md`, and `.clinerules`. The redirect set lives in one place — `AGENT_REDIRECT_FILES` in `lib/workspace.py` — shared by both `init_workspace.py` (seeds them into templates) and `new_project.py` (backfills them into scaffolded/`--force`d projects even if the local template dir predates them). Only `AGENTS.md` itself carries type-specific content; the redirects are identical across all types. To support another tool, add one `(path, content)` tuple to `AGENT_REDIRECT_FILES`.
+
 ### Adding a new template type
 
-Changes are required in 7 places across 4 files:
+Changes are required in 8 places across 4 files:
 1. `lib/workspace.py` — add to `VALID_TYPES`
-2. `init_workspace.py` — add dirs to `get_workspace_dirs()` and files to `TEMPLATE_FILES`
-3. `test_workspace.py` — add to `TEMPLATE_SUBDIRS` and `TEMPLATE_FILES`
-4. `new_project.py` — add to `README_TEMPLATES` and `_TYPE_SIGNATURES` in `list_projects.py`
+2. `init_workspace.py` — add dirs (including `.github`) to `get_workspace_dirs()` and files (including a type-specific `AGENTS.md`) to `TEMPLATE_FILES`
+3. `test_workspace.py` — add to `TEMPLATE_SUBDIRS` and `TEMPLATE_FILES` (the latter should include `AGENT_FILES`)
+4. `new_project.py` — add to `README_TEMPLATES`, `AGENTS_TEMPLATES`, and `_TYPE_SIGNATURES` in `list_projects.py`
 
 Then run `init_workspace.py` to seed the new template and `test_workspace.py` to verify.
 
@@ -69,3 +73,11 @@ Then run `init_workspace.py` to seed the new template and `test_workspace.py` to
 - `uv` — used for Python project venvs: `curl -LsSf https://astral.sh/uv/install.sh | sh`
 
 All scripts accept `--workspace PATH` to target a non-default workspace location.
+
+## Docs live here, not in the personal library
+
+`docs/devops-bootstrap-technical-reference.md` is this project's sole copy of
+its own technical reference — it's the thing that ships when someone clones
+the repo. The personal `library` repo (`library/docs/devops/`) only holds a
+short pointer file linking back here; it is not a mirror. Don't recreate a
+full copy in `library/` — edit this file only.
