@@ -318,6 +318,33 @@ def git_initial_commit(project_path: Path, dry_run: bool = False) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Agent instruction files
+# ---------------------------------------------------------------------------
+
+# AGENTS.md (https://agents.md) is the vendor-neutral convention for coding-agent
+# instructions. Every scaffolded project gets one as the single source of truth,
+# plus these small redirect files so tool-specific readers find it without
+# duplicating the content. Add a tuple here to support another tool.
+AGENT_REDIRECT_FILES: tuple[tuple[str, str], ...] = (
+    ("CLAUDE.md", "See @AGENTS.md for full project instructions.\n"),
+    (".github/copilot-instructions.md", """\
+This project's coding-agent instructions live in [AGENTS.md](../AGENTS.md) at the
+project root. Treat that file as authoritative for conventions, commands, and
+constraints.
+"""),
+    ("GEMINI.md", """\
+This project's coding-agent instructions live in [AGENTS.md](AGENTS.md) at the
+project root. Treat that file as authoritative for conventions, commands, and
+constraints.
+"""),
+    (".clinerules", """\
+This project follows the AGENTS.md standard (https://agents.md). See AGENTS.md at
+the project root for full instructions before making changes.
+"""),
+)
+
+
+# ---------------------------------------------------------------------------
 # Template registry
 # ---------------------------------------------------------------------------
 

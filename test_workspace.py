@@ -84,28 +84,34 @@ REQUIRED_DIRS = [
 ]
 
 TEMPLATE_SUBDIRS: dict[str, list[str]] = {
-    "project-python":    [".vscode", "src", "docs", "scripts", "tests"],
-    "project-bash":      ["src", "docs", "scripts", "tests"],
-    "project-generic":   ["src", "docs", "scripts", "tests"],
-    "project-ansible":   ["roles", "inventory", "group_vars", "host_vars", "playbooks", "docs"],
-    "project-docker":    ["src", "docs", "scripts", "tests", "config"],
-    "project-terraform": ["modules", "environments", "environments/dev",
+    "project-python":    [".vscode", ".github", "src", "docs", "scripts", "tests"],
+    "project-bash":      [".github", "src", "docs", "scripts", "tests"],
+    "project-generic":   [".github", "src", "docs", "scripts", "tests"],
+    "project-ansible":   [".github", "roles", "inventory", "group_vars", "host_vars", "playbooks", "docs"],
+    "project-docker":    [".github", "src", "docs", "scripts", "tests", "config"],
+    "project-terraform": [".github", "modules", "environments", "environments/dev",
                           "environments/staging", "environments/prod", "docs"],
 }
 
+# Agent-instruction files: AGENTS.md is the canonical source, seeded per template
+# type; the rest are identical redirect stubs seeded from AGENT_REDIRECT_FILES.
+AGENT_FILES: list[str] = [
+    "AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md", "GEMINI.md", ".clinerules",
+]
+
 TEMPLATE_FILES: dict[str, list[str]] = {
     "project-python":    [".gitignore", ".vscode/settings.json", "README.md",
-                          "pyproject.toml", "src/__init__.py", "tests/__init__.py"],
-    "project-bash":      [".gitignore", "README.md", "scripts/main.sh", "scripts/lib.sh"],
-    "project-generic":   [".gitignore", "README.md"],
+                          "pyproject.toml", "src/__init__.py", "tests/__init__.py"] + AGENT_FILES,
+    "project-bash":      [".gitignore", "README.md", "scripts/main.sh", "scripts/lib.sh"] + AGENT_FILES,
+    "project-generic":   [".gitignore", "README.md"] + AGENT_FILES,
     "project-ansible":   [".gitignore", "README.md", "ansible.cfg", "requirements.yml",
-                          "inventory/hosts.yml", "group_vars/all.yml", "playbooks/site.yml"],
+                          "inventory/hosts.yml", "group_vars/all.yml", "playbooks/site.yml"] + AGENT_FILES,
     "project-docker":    [".gitignore", ".dockerignore", "README.md", "Dockerfile",
-                          "docker-compose.yml", ".env.example", "src/main.py"],
+                          "docker-compose.yml", ".env.example", "src/main.py"] + AGENT_FILES,
     "project-terraform": [".gitignore", "README.md", "main.tf", "variables.tf", "outputs.tf",
                           "environments/dev/terraform.tfvars",
                           "environments/staging/terraform.tfvars",
-                          "environments/prod/terraform.tfvars"],
+                          "environments/prod/terraform.tfvars"] + AGENT_FILES,
 }
 
 TOOL_CHECKS = [

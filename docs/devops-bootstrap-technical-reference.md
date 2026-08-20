@@ -68,7 +68,10 @@ linux-devops-workspace/        ← Git repo root (clone this; source of truth)
     └── workspace.py           ← shared library
 ```
 
-After `init_workspace.py` runs, the toolkit scripts are deployed to `~/devops/` and the working area is created under `~/devops/dev/`:
+The repo itself lives inside the workspace it manages, at
+`~/devops/dev/projects/linux-devops-workspace/` — it's just another project
+folder, git-cloned like any other. After `init_workspace.py` runs, the toolkit
+scripts are additionally deployed to `~/devops/` (the parent of `dev/`):
 
 ```text
 ~/devops/                      ← toolkit deployed here by init_workspace.py
@@ -546,9 +549,10 @@ sudo apt install git python3
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
-# Clone the workspace toolkit
-git clone https://github.com/djfiend/linux-devops-workspace.git ~/linux-devops-workspace
-cd ~/linux-devops-workspace
+# Clone the workspace toolkit into its home inside the workspace it manages
+mkdir -p ~/devops/dev/projects
+git clone https://github.com/djfiend/linux-devops-workspace.git ~/devops/dev/projects/linux-devops-workspace
+cd ~/devops/dev/projects/linux-devops-workspace
 
 # Initialize the workspace — also deploys scripts to ~/devops/
 python3 init_workspace.py
@@ -562,7 +566,7 @@ python3 ~/devops/init_workspace.py --dry-run
 ### Updating toolkit scripts after a git pull
 
 ```bash
-cd ~/linux-devops-workspace
+cd ~/devops/dev/projects/linux-devops-workspace
 git pull
 
 # Propagate changes to ~/devops/
@@ -685,3 +689,12 @@ uv pip install -e .
 # Optionally remove requirements.txt once migrated
 rm requirements.txt
 ```
+
+---
+
+> **⚠️ Known gap:** This document does not yet cover `new_project.py --clone`,
+> `list_projects.py --fetch`, the `git_clone()` helper, or the `AGENTS.md` /
+> `AGENT_REDIRECT_FILES` agent-instruction system — all present in the current
+> code and described in `CLAUDE.md`, but not yet written up here. Flagged
+> 2026-08-19; needs a follow-up pass against current code before the version
+> number above is trusted as fully current.
