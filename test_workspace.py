@@ -32,6 +32,7 @@ from lib.workspace import (
     TOOLKIT_FILES,
     VALID_TYPES,
 )
+from init_workspace import ROOT_README
 
 
 @dataclass
@@ -150,6 +151,21 @@ def check_workspace_dirs(suite: TestSuite, workspace: Path) -> None:
             suite.fail(f"Dir: {rel}", f"Missing: {path}")
 
 
+def check_root_readme(suite: TestSuite, workspace: Path) -> None:
+    path = workspace / "README.md"
+    if not path.is_file():
+        suite.fail("Workspace README", f"Missing: {path} — run: python3 init_workspace.py")
+        return
+
+    if path.read_text(encoding="utf-8") == ROOT_README:
+        suite.ok("Workspace README up to date")
+    else:
+        suite.warn(
+            "Workspace README stale",
+            "Content differs from the current template — run: python3 init_workspace.py",
+        )
+
+
 def check_templates(suite: TestSuite, workspace: Path) -> None:
     templates_root = workspace / "templates"
     for template_type in VALID_TYPES:
@@ -239,6 +255,7 @@ def main() -> int:
     header("Toolkit files");         check_toolkit_files(suite, devops_root)
     header("Workspace root");        check_workspace_root(suite, workspace)
     header("Workspace directories"); check_workspace_dirs(suite, workspace)
+    header("Workspace README");      check_root_readme(suite, workspace)
     header("Templates");             check_templates(suite, workspace)
     header("Git");                   check_git(suite)
     header("Tools");                 check_tools(suite)

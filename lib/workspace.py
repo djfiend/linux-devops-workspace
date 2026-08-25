@@ -141,6 +141,34 @@ def ensure_file(path: Path, content: str, dry_run: bool = False) -> bool:
     return True
 
 
+def sync_file(path: Path, content: str, dry_run: bool = False) -> bool:
+    """
+    Write content to path, overwriting only if the on-disk content differs.
+
+    Unlike ensure_file(), this does NOT preserve user edits — it's for
+    tool-generated/informational files (e.g. the workspace root README) that
+    should stay in sync with the source of truth on every init_workspace.py
+    run, the same way TOOLKIT_FILES are kept current via copy_if_newer().
+    Returns True if the file was (or would be) written.
+    """
+    if path.exists():
+        if path.read_text(encoding="utf-8") == content:
+            skip(f"  Up-to-date: {path}")
+            return False
+        label = "Updated"
+    else:
+        label = "Created"
+
+    if dry_run:
+        ok(f"  DryRun:  {label.lower()} {path}")
+        return False
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    ok(f"  {label}: {path}")
+    return True
+
+
 def copy_if_newer(src: Path, dest: Path, dry_run: bool = False) -> bool:
     """
     Copy src to dest if dest is missing or src has a newer mtime.

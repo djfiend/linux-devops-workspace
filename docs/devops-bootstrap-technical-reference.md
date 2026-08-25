@@ -147,6 +147,13 @@ copy_if_newer(src, dest, dry_run=False)
 copy_template(template_path, dest_path, dry_run=False)
 # Copies all files from template dir to dest, skipping existing files.
 # Preserves hidden files (.gitignore, .env.example, etc.)
+
+sync_file(path, content, dry_run=False)
+# Writes content to path, overwriting only if the on-disk content differs.
+# Unlike ensure_file(), does NOT preserve user edits — for tool-generated,
+# informational files (e.g. the workspace root README.md) that should track
+# the source of truth on every init_workspace.py run, mirroring how
+# copy_if_newer() keeps TOOLKIT_FILES current.
 ```
 
 ### Toolkit registry
@@ -222,7 +229,7 @@ Creates the full workspace directory tree and seeds all template files.
 4. Writes template seed files into `templates/project-*/`, including each type's
    `AGENTS.md` and the shared `AGENT_REDIRECT_FILES` stubs (`CLAUDE.md`,
    `.github/copilot-instructions.md`, `GEMINI.md`, `.clinerules`)
-5. Writes a root `README.md` into `dev/`
+5. Syncs the root `README.md` into `dev/` — installs it if missing, overwrites it if its content has drifted from the current `ROOT_README` template (content-based, via `sync_file()`; not mtime-based like step 2)
 6. Reports git, uv, and Python availability
 
 ### Usage
@@ -235,7 +242,7 @@ python3 init_workspace.py --dry-run
 
 ### Re-running safely
 
-Running `init_workspace.py` on an existing workspace is safe. It will print `Exists:` for everything already in place and only create genuinely missing items.
+Running `init_workspace.py` on an existing workspace is safe. It will print `Exists:` for everything already in place and only create genuinely missing items. The one exception is `dev/README.md`, which is regenerated (not user content — see step 5 above); don't hand-edit it, put workspace notes in `docs/` instead.
 
 ---
 

@@ -39,7 +39,7 @@ No build step and no test runner — `test_workspace.py` is the validation suite
 All four scripts (`init_workspace.py`, `new_project.py`, `test_workspace.py`, `list_projects.py`) import from `lib/workspace.py`. That module owns:
 
 - **Path resolution**: `resolve_workspace_path()` — priority: `--workspace` arg → `$DEVOPS_WORKSPACE` → `~/devops/dev`
-- **Idempotent filesystem helpers**: `ensure_dir()`, `ensure_file()`, `copy_template()` — never overwrite, always check first
+- **Idempotent filesystem helpers**: `ensure_dir()`, `ensure_file()`, `copy_template()` — never overwrite, always check first. `sync_file()` is the exception: it overwrites tool-generated/informational files (e.g. the workspace root `README.md`) whenever their content drifts from the source of truth, the same way `copy_if_newer()` keeps `TOOLKIT_FILES` current — both exist because those files aren't user content
 - **Git helpers**: `git_init()`, `git_clone()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()`
 - **Color output**: `info/ok/skip/warn/error/header()` — auto-disabled when stdout is not a tty
 - **Template registry**: `VALID_TYPES` tuple — the single source of truth for which project types exist
