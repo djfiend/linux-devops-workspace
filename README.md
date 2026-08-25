@@ -27,6 +27,7 @@ devops/dev/
 │   ├── notes/
 │   └── learning/
 ├── experiments/    ← Disposable or exploratory work
+├── libraries/      ← Reference/documentation libraries, kept separate from projects/
 └── templates/      ← Project scaffolding templates
 ```
 

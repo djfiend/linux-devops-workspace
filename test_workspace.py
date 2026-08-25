@@ -80,7 +80,7 @@ class TestSuite:
 
 REQUIRED_DIRS = [
     "projects", "docs", "docs/runbooks", "docs/architecture",
-    "docs/notes", "docs/learning", "experiments", "templates",
+    "docs/notes", "docs/learning", "experiments", "libraries", "templates",
 ]
 
 TEMPLATE_SUBDIRS: dict[str, list[str]] = {

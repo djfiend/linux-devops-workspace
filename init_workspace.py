@@ -56,6 +56,7 @@ def get_workspace_dirs(base: Path) -> list[Path]:
         base / "docs" / "notes",
         base / "docs" / "learning",
         base / "experiments",
+        base / "libraries",
         base / "templates",
         base / "templates" / "project-python",
         base / "templates" / "project-python" / ".vscode",
@@ -740,6 +741,7 @@ dev/
 │   ├── notes/
 │   └── learning/
 ├── experiments/    Disposable or exploratory work
+├── libraries/      Reference/documentation libraries, kept separate from projects/
 └── templates/      Project scaffolding templates
 ```
 

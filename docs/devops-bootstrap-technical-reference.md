@@ -94,6 +94,7 @@ Scripts at `~/devops/` stay current automatically — each `init_workspace.py` r
 │   ├── notes/
 │   └── learning/
 ├── experiments/
+├── libraries/                  ← pulled-in documentation libraries, kept separate from projects/
 └── templates/
     ├── project-python/
     ├── project-bash/
