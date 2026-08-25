@@ -7,7 +7,13 @@ Scaffold a new project from a workspace template.
 Usage:
     python3 new_project.py --name my-project --type python
     python3 new_project.py --name infra --type terraform --initial-commit
+    python3 new_project.py --name my-tool --type python --no-uv     # skip venv creation
     python3 new_project.py --name scratch --type generic --no-git
+
+    # Bring an existing repo into the workspace (clones straight into projects/<name>)
+    python3 new_project.py --clone git@github.com:org/repo.git
+    python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
+
     python3 new_project.py --help
 """
 

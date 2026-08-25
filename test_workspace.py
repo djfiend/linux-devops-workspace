@@ -3,7 +3,9 @@
 test_workspace.py
 -----------------
 Read-only validation of the DevOps workspace layout and tooling.
-No changes are made. Safe to run at any time.
+No changes are made. Exits 1 on failure — usable in CI. This is the
+validation suite for the workspace layout, not a Python unit test file;
+there is no separate test runner or build step in this repo.
 
 Usage:
     python3 test_workspace.py
