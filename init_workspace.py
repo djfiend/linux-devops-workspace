@@ -28,9 +28,11 @@ from lib.workspace import (
     header,
     info,
     resolve_workspace_path,
+    sync_file,
     warn,
     git_available,
     uv_available,
+    AGENT_REDIRECT_FILES,
     TOOLKIT_FILES,
 )
 
@@ -55,24 +57,29 @@ def get_workspace_dirs(base: Path) -> list[Path]:
         base / "docs" / "notes",
         base / "docs" / "learning",
         base / "experiments",
+        base / "libraries",
         base / "templates",
         base / "templates" / "project-python",
         base / "templates" / "project-python" / ".vscode",
+        base / "templates" / "project-python" / ".github",
         base / "templates" / "project-python" / "src",
         base / "templates" / "project-python" / "docs",
         base / "templates" / "project-python" / "scripts",
         base / "templates" / "project-python" / "tests",
         base / "templates" / "project-bash",
+        base / "templates" / "project-bash" / ".github",
         base / "templates" / "project-bash" / "src",
         base / "templates" / "project-bash" / "docs",
         base / "templates" / "project-bash" / "scripts",
         base / "templates" / "project-bash" / "tests",
         base / "templates" / "project-generic",
+        base / "templates" / "project-generic" / ".github",
         base / "templates" / "project-generic" / "src",
         base / "templates" / "project-generic" / "docs",
         base / "templates" / "project-generic" / "scripts",
         base / "templates" / "project-generic" / "tests",
         base / "templates" / "project-ansible",
+        base / "templates" / "project-ansible" / ".github",
         base / "templates" / "project-ansible" / "roles",
         base / "templates" / "project-ansible" / "inventory",
         base / "templates" / "project-ansible" / "group_vars",
@@ -80,12 +87,14 @@ def get_workspace_dirs(base: Path) -> list[Path]:
         base / "templates" / "project-ansible" / "playbooks",
         base / "templates" / "project-ansible" / "docs",
         base / "templates" / "project-docker",
+        base / "templates" / "project-docker" / ".github",
         base / "templates" / "project-docker" / "src",
         base / "templates" / "project-docker" / "docs",
         base / "templates" / "project-docker" / "scripts",
         base / "templates" / "project-docker" / "tests",
         base / "templates" / "project-docker" / "config",
         base / "templates" / "project-terraform",
+        base / "templates" / "project-terraform" / ".github",
         base / "templates" / "project-terraform" / "modules",
         base / "templates" / "project-terraform" / "environments",
         base / "templates" / "project-terraform" / "environments" / "dev",
@@ -159,6 +168,37 @@ How to run it.
 ## Notes
 Gotchas, assumptions, caveats.
 """),
+        ("AGENTS.md", """\
+# AGENTS.md
+
+Agent-facing instructions for **<project-name>**. This is the canonical source of
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
+CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
+redirect here so instructions are maintained in one place.
+
+## Setup
+
+```bash
+uv venv
+source .venv/bin/activate
+uv pip install -e .
+```
+
+## Commands
+
+- Test: `pytest`
+- Install: `uv pip install -e .`
+
+## Conventions
+
+- Source lives in `src/`, tests in `tests/`.
+- Dependencies are managed in `pyproject.toml`, not `requirements.txt`.
+
+## Notes for agents
+
+- Keep changes minimal and scoped to the request.
+- Update tests in `tests/` alongside code changes.
+"""),
         ("pyproject.toml", """\
 [project]
 name = "<project-name>"
@@ -226,6 +266,27 @@ bash scripts/main.sh
 ## Notes
 Gotchas, assumptions, caveats.
 """),
+        ("AGENTS.md", """\
+# AGENTS.md
+
+Agent-facing instructions for **<project-name>**. This is the canonical source of
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
+CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
+redirect here so instructions are maintained in one place.
+
+## Commands
+
+- Run: `bash scripts/main.sh`
+
+## Conventions
+
+- Scripts use `set -euo pipefail`.
+- Shared functions live in `scripts/lib.sh`.
+
+## Notes for agents
+
+- Keep changes minimal and scoped to the request.
+"""),
         ("scripts/main.sh", """\
 #!/usr/bin/env bash
 # main.sh — entry point
@@ -277,6 +338,19 @@ How to run it.
 
 ## Notes
 Gotchas, assumptions, caveats.
+"""),
+        ("AGENTS.md", """\
+# AGENTS.md
+
+Agent-facing instructions for **<project-name>**. This is the canonical source of
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
+CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
+redirect here so instructions are maintained in one place.
+
+## Notes for agents
+
+- Keep changes minimal and scoped to the request.
+- Update README.md if usage changes.
 """),
     ],
 
@@ -370,6 +444,29 @@ all:
   hosts: all
   gather_facts: true
   roles: []
+"""),
+        ("AGENTS.md", """\
+# AGENTS.md
+
+Agent-facing instructions for **<project-name>**. This is the canonical source of
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
+CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
+redirect here so instructions are maintained in one place.
+
+## Commands
+
+- Syntax check: `ansible-playbook playbooks/site.yml --syntax-check`
+- Dry run: `ansible-playbook playbooks/site.yml --check`
+- Apply: `ansible-playbook playbooks/site.yml`
+
+## Conventions
+
+- Roles live in `roles/`, playbooks in `playbooks/`.
+- Secrets go in `ansible-vault`-encrypted files, never plaintext.
+
+## Notes for agents
+
+- Never commit `.vault_pass` or decrypted secrets.
 """),
     ],
 
@@ -487,6 +584,29 @@ if __name__ == "__main__":
         ("requirements.txt", """\
 # Add project dependencies here
 """),
+        ("AGENTS.md", """\
+# AGENTS.md
+
+Agent-facing instructions for **<project-name>**. This is the canonical source of
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
+CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
+redirect here so instructions are maintained in one place.
+
+## Commands
+
+- Build & run: `docker compose up --build`
+- Logs: `docker compose logs -f`
+
+## Conventions
+
+- App code lives in `src/`; dependencies in `requirements.txt` (installed inside
+  the container build, not a local venv).
+- Real secrets go in `.env` (gitignored); `.env.example` documents the shape.
+
+## Notes for agents
+
+- Never commit `.env`.
+"""),
     ],
 
     "project-terraform": [
@@ -578,12 +698,39 @@ variable "project_name" {
         ("environments/staging/terraform.tfvars", 'environment  = "staging"\nproject_name = "<project-name>"\n'),
         ("environments/prod/terraform.tfvars", 'environment  = "prod"\nproject_name = "<project-name>"\n'),
         ("environments/dev/terraform.tfvars.example", '# Copy to terraform.tfvars\nenvironment  = "dev"\nproject_name = "<project-name>"\n'),
+        ("AGENTS.md", """\
+# AGENTS.md
+
+Agent-facing instructions for **<project-name>**. This is the canonical source of
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
+CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
+redirect here so instructions are maintained in one place.
+
+## Commands
+
+- Init: `terraform init`
+- Plan: `terraform plan -var-file=environments/dev/terraform.tfvars`
+- Apply: `terraform apply -var-file=environments/dev/terraform.tfvars`
+
+## Conventions
+
+- Reusable modules go in `modules/`; environment-specific vars in
+  `environments/<env>/`.
+- Never commit `*.tfstate` or `*.tfvars` (only `*.tfvars.example`).
+
+## Notes for agents
+
+- Always run `terraform plan` before `apply` and share the diff.
+"""),
     ],
 }
 
 
 ROOT_README = """\
 # DevOps Workspace
+
+> Regenerated by `init_workspace.py` on every run — edits here will be
+> overwritten. Put workspace notes in `docs/` instead.
 
 Primary development and documentation workspace.
 
@@ -598,6 +745,7 @@ dev/
 │   ├── notes/
 │   └── learning/
 ├── experiments/    Disposable or exploratory work
+├── libraries/      Reference/documentation libraries, kept separate from projects/
 └── templates/      Project scaffolding templates
 ```
 
@@ -615,6 +763,14 @@ python3 new_project.py --clone git@github.com:org/repo.git
 ```
 
 Clones straight into `projects/<name>` (name defaults to the URL's repo name), skipping templating. Don't use `--remote` for this — that's for setting `origin` on a freshly-scaffolded, empty repo.
+
+## Agent instructions
+
+Every scaffolded project ships with `AGENTS.md` (https://agents.md) as the single
+source of truth for coding-agent instructions, plus small redirect files so
+tool-specific readers find it automatically: `CLAUDE.md`,
+`.github/copilot-instructions.md`, `GEMINI.md`, and `.clinerules`. Edit `AGENTS.md`
+only — the redirects never need to change.
 
 ## Available project types
 
@@ -676,9 +832,12 @@ def main() -> int:
         for rel_path, content in files:
             dest = template_dir / rel_path
             ensure_file(dest, content, dry_run=args.dry_run)
+        for rel_path, content in AGENT_REDIRECT_FILES:
+            dest = template_dir / rel_path
+            ensure_file(dest, content, dry_run=args.dry_run)
 
     header("Workspace README")
-    ensure_file(workspace / "README.md", ROOT_README, dry_run=args.dry_run)
+    sync_file(workspace / "README.md", ROOT_README, dry_run=args.dry_run)
 
     header("Environment check")
     if git_available():

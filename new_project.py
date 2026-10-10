@@ -7,7 +7,13 @@ Scaffold a new project from a workspace template.
 Usage:
     python3 new_project.py --name my-project --type python
     python3 new_project.py --name infra --type terraform --initial-commit
+    python3 new_project.py --name my-tool --type python --no-uv     # skip venv creation
     python3 new_project.py --name scratch --type generic --no-git
+
+    # Bring an existing repo into the workspace (clones straight into projects/<name>)
+    python3 new_project.py --clone git@github.com:org/repo.git
+    python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
+
     python3 new_project.py --help
 """
 
@@ -37,6 +43,7 @@ from lib.workspace import (
     ok,
     resolve_workspace_path,
     skip,
+    AGENT_REDIRECT_FILES,
     VALID_TYPES,
     warn,
 )
@@ -65,6 +72,22 @@ README_TEMPLATES: dict[str, str] = {
 
 def get_readme(project_type: str, name: str) -> str:
     return README_TEMPLATES.get(project_type, "# {name}\n").format(name=name)
+
+
+AGENTS_TEMPLATES: dict[str, str] = {
+    "python": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Test: `pytest`\n- Install: `uv pip install -e .`\n\n## Notes for agents\n- Keep changes minimal and scoped to the request.\n",
+    "bash": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Run: `bash scripts/main.sh`\n\n## Notes for agents\n- Keep changes minimal and scoped to the request.\n",
+    "generic": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Notes for agents\n- Keep changes minimal and scoped to the request.\n",
+    "ansible": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Syntax check: `ansible-playbook playbooks/site.yml --syntax-check`\n- Apply: `ansible-playbook playbooks/site.yml`\n\n## Notes for agents\n- Never commit `.vault_pass` or decrypted secrets.\n",
+    "docker": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Build & run: `docker compose up --build`\n\n## Notes for agents\n- Never commit `.env`.\n",
+    "terraform": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Plan: `terraform plan -var-file=environments/dev/terraform.tfvars`\n- Apply: `terraform apply -var-file=environments/dev/terraform.tfvars`\n\n## Notes for agents\n- Always run `terraform plan` before `apply` and share the diff.\n",
+}
+
+
+def get_agents_doc(project_type: str, name: str) -> str:
+    return AGENTS_TEMPLATES.get(
+        project_type, "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n"
+    ).format(name=name)
 
 
 def parse_args() -> argparse.Namespace:
@@ -101,7 +124,7 @@ def _replace_placeholders(project_dir: Path, name: str) -> None:
     text_extensions = {
         ".md", ".txt", ".yml", ".yaml", ".toml", ".cfg", ".ini",
         ".tf", ".sh", ".py", ".json", ".env", ".example", ".gitignore",
-        ".dockerignore", "Dockerfile",
+        ".dockerignore", "Dockerfile", ".clinerules",
     }
     for path in project_dir.rglob("*"):
         if ".git" in path.parts or not path.is_file():
@@ -202,6 +225,21 @@ def main() -> int:
                 skip("  Exists:  README.md")
     else:
         ensure_file(readme_path, get_readme(args.type, args.name), dry_run=args.dry_run)
+
+    agents_path = project_dir / "AGENTS.md"
+    if agents_path.exists():
+        if not args.dry_run:
+            content = agents_path.read_text(encoding="utf-8")
+            if "<project-name>" in content:
+                agents_path.write_text(content.replace("<project-name>", args.name), encoding="utf-8")
+                info(f"  Updated: AGENTS.md")
+            else:
+                skip("  Exists:  AGENTS.md")
+    else:
+        ensure_file(agents_path, get_agents_doc(args.type, args.name), dry_run=args.dry_run)
+
+    for rel_path, content in AGENT_REDIRECT_FILES:
+        ensure_file(project_dir / rel_path, content, dry_run=args.dry_run)
 
     if not args.dry_run:
         _replace_placeholders(project_dir, args.name)

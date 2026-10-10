@@ -1,6 +1,6 @@
 # DevOps Workspace Bootstrap — Technical Reference
 
-**Version:** 3.1 (toolkit self-sync Edition)  
+**Version:** 3.2 (Agent Instructions Edition)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.9+, Git, uv, Linux
 
@@ -68,7 +68,10 @@ linux-devops-workspace/        ← Git repo root (clone this; source of truth)
     └── workspace.py           ← shared library
 ```
 
-After `init_workspace.py` runs, the toolkit scripts are deployed to `~/devops/` and the working area is created under `~/devops/dev/`:
+The repo itself lives inside the workspace it manages, at
+`~/devops/dev/projects/linux-devops-workspace/` — it's just another project
+folder, git-cloned like any other. After `init_workspace.py` runs, the toolkit
+scripts are additionally deployed to `~/devops/` (the parent of `dev/`):
 
 ```text
 ~/devops/                      ← toolkit deployed here by init_workspace.py
@@ -91,6 +94,7 @@ Scripts at `~/devops/` stay current automatically — each `init_workspace.py` r
 │   ├── notes/
 │   └── learning/
 ├── experiments/
+├── libraries/                  ← pulled-in documentation libraries, kept separate from projects/
 └── templates/
     ├── project-python/
     ├── project-bash/
@@ -143,6 +147,13 @@ copy_if_newer(src, dest, dry_run=False)
 copy_template(template_path, dest_path, dry_run=False)
 # Copies all files from template dir to dest, skipping existing files.
 # Preserves hidden files (.gitignore, .env.example, etc.)
+
+sync_file(path, content, dry_run=False)
+# Writes content to path, overwriting only if the on-disk content differs.
+# Unlike ensure_file(), does NOT preserve user edits — for tool-generated,
+# informational files (e.g. the workspace root README.md) that should track
+# the source of truth on every init_workspace.py run, mirroring how
+# copy_if_newer() keeps TOOLKIT_FILES current.
 ```
 
 ### Toolkit registry
@@ -166,9 +177,30 @@ uv_available()    # → bool: is uv in PATH?
 ```python
 git_identity_configured() # → bool: are user.name and user.email set?
 git_init(path)            # runs git init if .git doesn't exist
+git_clone(url, dest)      # clones an existing repo into dest; inherits parent
+                           # stdio (no output capture) so SSH/HTTPS auth prompts
+                           # reach the terminal instead of hanging silently
 git_set_remote(path, url) # adds or updates origin remote
 git_initial_commit(path)  # git add -A && git commit -m "Initial commit"
 ```
+
+### Agent instruction files
+
+```python
+AGENT_REDIRECT_FILES   # tuple of (relative_path, content) redirect stubs:
+                        # CLAUDE.md, .github/copilot-instructions.md,
+                        # GEMINI.md, .clinerules — all pointing back to AGENTS.md
+```
+
+`AGENTS.md` (https://agents.md) is the vendor-neutral, canonical source of truth for
+coding-agent instructions in every scaffolded project. It's the only file with
+type-specific content — seeded per template type via `TEMPLATE_FILES` in
+`init_workspace.py`. `AGENT_REDIRECT_FILES` holds the identical small stub files
+that point other tools' readers at it, so the content is maintained in one place.
+Both `init_workspace.py` (seeding templates) and `new_project.py` (scaffolding
+projects, and backfilling into `--force`d or pre-existing projects) import this
+tuple. See [Agent instruction files](#agent-instruction-files-1) under
+`new_project.py` for how backfilling works.
 
 ### Color output
 
@@ -194,8 +226,10 @@ Creates the full workspace directory tree and seeds all template files.
 1. Resolves the workspace path
 2. **Syncs toolkit scripts** from the repo to `workspace.parent/` (`~/devops/`) — installs missing files, overwrites stale copies (mtime-based)
 3. Creates all workspace and template directories (idempotent)
-4. Writes template seed files into `templates/project-*/`
-5. Writes a root `README.md` into `dev/`
+4. Writes template seed files into `templates/project-*/`, including each type's
+   `AGENTS.md` and the shared `AGENT_REDIRECT_FILES` stubs (`CLAUDE.md`,
+   `.github/copilot-instructions.md`, `GEMINI.md`, `.clinerules`)
+5. Syncs the root `README.md` into `dev/` — installs it if missing, overwrites it if its content has drifted from the current `ROOT_README` template (content-based, via `sync_file()`; not mtime-based like step 2)
 6. Reports git, uv, and Python availability
 
 ### Usage
@@ -208,7 +242,7 @@ python3 init_workspace.py --dry-run
 
 ### Re-running safely
 
-Running `init_workspace.py` on an existing workspace is safe. It will print `Exists:` for everything already in place and only create genuinely missing items.
+Running `init_workspace.py` on an existing workspace is safe. It will print `Exists:` for everything already in place and only create genuinely missing items. The one exception is `dev/README.md`, which is regenerated (not user content — see step 5 above); don't hand-edit it, put workspace notes in `docs/` instead.
 
 ---
 
@@ -218,13 +252,20 @@ Scaffolds a new project from a template. For Python projects, automatically crea
 
 ### What new_project.py does
 
+With `--clone URL`, none of this applies — see
+[Cloning an existing repo](#cloning-an-existing-repo---clone) below instead.
+
 1. Validates the project name (warns if not kebab-case)
 2. Checks the project directory doesn't already exist (unless `--force`)
 3. Creates the project directory under `dev/projects/<name>/`
 4. Copies the selected template (skipping existing files)
-5. Replaces `<project-name>` placeholder in all text files
-6. Runs `git init`, optionally sets remote, optionally creates initial commit
-7. **Python projects only:** runs `uv venv` then `uv pip install -e .` automatically
+5. Ensures `AGENTS.md` and the `AGENT_REDIRECT_FILES` stubs are present — either
+   copied from the template or, if the local template predates this file,
+   synthesized from the in-script `AGENTS_TEMPLATES` fallback (see
+   [Agent instruction files](#agent-instruction-files-1) below)
+6. Replaces `<project-name>` placeholder in all text files
+7. Runs `git init`, optionally sets remote, optionally creates initial commit
+8. **Python projects only:** runs `uv venv` then `uv pip install -e .` automatically
 
 ### Python project venv behavior
 
@@ -246,6 +287,61 @@ python3 new_project.py --name my-tool --type python --no-uv
 ### Placeholder substitution
 
 Every template file that contains the string `<project-name>` gets that string replaced with the real project name at creation time. This applies to `README.md`, `pyproject.toml`, `docker-compose.yml`, `variables.tf`, and any other text file in the template.
+
+### Cloning an existing repo (`--clone`)
+
+```bash
+python3 new_project.py --clone git@github.com:org/repo.git
+python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
+```
+
+`--clone` is a separate mode from template scaffolding, not an addition to it:
+
+- `git clone`s straight into `projects/<name>` — `<name>` defaults to the repo
+  name parsed from the URL (`_name_from_clone_url()`), or the value of `--name`
+  if given
+- Skips templating entirely: no `AGENTS.md`/redirect files, no `--type`, no
+  `--initial-commit`, no `--remote`
+- Fails if `projects/<name>` already exists (no `--force` equivalent for clone)
+- `git_clone()` inherits the parent process's stdio instead of capturing it, so
+  a private repo's SSH passphrase prompt or HTTPS credential-manager/browser
+  login reaches the terminal instead of appearing to hang
+
+Don't confuse this with `--remote URL`, which only sets `origin` on a
+freshly-scaffolded, empty repo — running `--remote` against an existing repo's
+history is not what it's for. `list_projects.py` picks up cloned projects
+automatically via its normal file-signature type detection.
+
+### Agent instruction files
+
+Every scaffolded project (not `--clone`d ones) gets `AGENTS.md` as the
+canonical source of truth for coding-agent instructions, plus the
+`AGENT_REDIRECT_FILES` stubs (`CLAUDE.md`, `.github/copilot-instructions.md`,
+`GEMINI.md`, `.clinerules`) so tool-specific readers find it. Only `AGENTS.md`
+carries type-specific content; the redirects are identical across all types.
+
+`new_project.py` ensures these files exist through two paths:
+
+1. **Normal path:** `copy_template()` copies `AGENTS.md` and the redirect
+   stubs straight from the local `templates/project-<type>/` directory, same
+   as any other template file.
+2. **Backfill path:** if the local template directory predates this feature
+   (i.e. it's missing `AGENTS.md` because `init_workspace.py` hasn't been
+   re-run since upgrading), `new_project.py` falls back to the in-script
+   `AGENTS_TEMPLATES` dict to synthesize a minimal `AGENTS.md`, then writes the
+   `AGENT_REDIRECT_FILES` stubs directly. This also applies when backfilling
+   `--force`d runs against a project directory that pre-dates the feature.
+
+The backfill `AGENTS_TEMPLATES` content is intentionally lighter than the
+seeded template version (same relationship as `README_TEMPLATES` vs. the
+`README.md` in `TEMPLATE_FILES`) — it exists to guarantee every project gets
+*an* `AGENTS.md`, not to duplicate the full template content inline. Run
+`python3 init_workspace.py` to update stale local templates so future
+scaffolds get the richer, type-specific version instead of the fallback.
+
+To support another agent tool, add one `(path, content)` tuple to
+`AGENT_REDIRECT_FILES` in `lib/workspace.py` — both scripts pick it up
+automatically.
 
 ### Usage
 
@@ -269,6 +365,9 @@ python3 new_project.py --name existing-project --type python --force
 
 # Preview without making changes
 python3 new_project.py --name my-tool --type terraform --dry-run
+
+# Bring an existing repo into the workspace instead of scaffolding
+python3 new_project.py --clone git@github.com:org/repo.git
 ```
 
 ### Project types
@@ -293,8 +392,9 @@ Read-only workspace validator. Makes no changes.
 - **Toolkit files** at `~/devops/` — all 5 scripts from `TOOLKIT_FILES`; any missing file fails with `run: python3 init_workspace.py`
 - Workspace root exists
 - All standard directories (`projects/`, `docs/runbooks/`, etc.)
-- All 6 template directories with their subdirectories
-- All template seed files (`.gitignore`, `README.md`, `pyproject.toml` for Python, type-specific files)
+- All 6 template directories with their subdirectories (every type now includes
+  `.github`, added for `.github/copilot-instructions.md`)
+- All template seed files (`.gitignore`, `README.md`, `pyproject.toml` for Python, type-specific files) plus the agent instruction files from `AGENT_FILES` (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, `.clinerules`) for every template type
 - Git availability and identity configuration
 - External tools: `git` (required), `python3` (required), `uv` (required), `code` (optional)
 - Python version (warns below 3.9, fails below 3.8)
@@ -312,10 +412,13 @@ Each check prints one of:
 Final summary line:
 
 ```text
-PASSED  (88 checks, 2 warning(s))
+PASSED  (128 checks, 2 warning(s))
 # or
-FAILED  (3 failure(s), 1 warning(s) out of 88 checks)
+FAILED  (3 failure(s), 1 warning(s) out of 128 checks)
 ```
+
+(Exact count scales with the number of project types and files per template —
+128 as of the six current types.)
 
 ### Usage
 
@@ -374,9 +477,17 @@ python3 list_projects.py --type python
 # Show project path and remote URL
 python3 list_projects.py --verbose
 
+# Refresh ahead/behind counts from origin first (slower, needs network)
+python3 list_projects.py --fetch
+
 # Custom workspace
 python3 list_projects.py --workspace /custom/path
 ```
+
+`--fetch` runs `git fetch --quiet origin` in each project before computing the
+`↑N ↓N` ahead/behind counts shown in the Branch/Status column. Without it,
+ahead/behind status reflects whatever `origin/<branch>` was last fetched to
+locally, which can be stale.
 
 ### Summary line
 
@@ -388,6 +499,13 @@ python3 list_projects.py --workspace /custom/path
 ---
 
 ## Template reference
+
+Every template below also includes the same agent instruction file set, omitted
+from the trees to avoid repeating it six times: a type-specific `AGENTS.md` plus
+the identical `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, and
+`.clinerules` redirect stubs. See [Agent instruction
+files](#agent-instruction-files-1) under `new_project.py` for how they're
+seeded and backfilled.
 
 ### project-python
 
@@ -546,9 +664,10 @@ sudo apt install git python3
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
-# Clone the workspace toolkit
-git clone https://github.com/djfiend/linux-devops-workspace.git ~/linux-devops-workspace
-cd ~/linux-devops-workspace
+# Clone the workspace toolkit into its home inside the workspace it manages
+mkdir -p ~/devops/dev/projects
+git clone https://github.com/djfiend/linux-devops-workspace.git ~/devops/dev/projects/linux-devops-workspace
+cd ~/devops/dev/projects/linux-devops-workspace
 
 # Initialize the workspace — also deploys scripts to ~/devops/
 python3 init_workspace.py
@@ -562,7 +681,7 @@ python3 ~/devops/init_workspace.py --dry-run
 ### Updating toolkit scripts after a git pull
 
 ```bash
-cd ~/linux-devops-workspace
+cd ~/devops/dev/projects/linux-devops-workspace
 git pull
 
 # Propagate changes to ~/devops/
@@ -594,6 +713,17 @@ uv pip install requests
 # Or install dev dependencies
 uv pip install -e ".[dev]"
 ```
+
+### Bring an existing repo into the workspace
+
+```bash
+python3 new_project.py --clone git@github.com:org/repo.git
+# or with a custom local name
+python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
+```
+
+No templating happens — the repo's own files (including any `AGENTS.md` it
+already has) are left as-is.
 
 ### Add a documentation project
 
@@ -645,6 +775,8 @@ export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 | `no venv` in list_projects output | `.venv/` not created yet | `cd` into project and run `uv venv && uv pip install -e .` |
 | Wrong Python interpreter in VS Code | `.vscode/settings.json` missing | Re-run `new_project.py --force` to restore template files |
 | `[FAIL] project-python/pyproject.toml` | Old workspace seeded with requirements.txt | Delete old template file, re-run `init_workspace.py` |
+| Scaffolded project's `AGENTS.md` looks thin/generic | Local template dir predates the agent-instructions feature, so `new_project.py` used the `AGENTS_TEMPLATES` fallback instead of the seeded template | Run `python3 init_workspace.py` to seed the richer `AGENTS.md` into the template, then re-scaffold or hand-edit the project's copy |
+| `[FAIL] project-<type>/AGENTS.md` or `.../CLAUDE.md` etc. | Template seeded before agent-instructions were added | Run `python3 init_workspace.py` — it only adds what's missing |
 
 ---
 
@@ -652,15 +784,27 @@ export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 
 ### Adding a new template type
 
-1. Add the type name to `VALID_TYPES` tuple in `lib/workspace.py`
-2. Add directory list to `get_workspace_dirs()` in `init_workspace.py`
-3. Add file content to `TEMPLATE_FILES` dict in `init_workspace.py`
-4. Add subdirectory list to `TEMPLATE_SUBDIRS` in `test_workspace.py`
-5. Add file list to `TEMPLATE_FILES` in `test_workspace.py`
-6. Add README content to `README_TEMPLATES` in `new_project.py`
-7. Add type detection signature to `_TYPE_SIGNATURES` in `list_projects.py`
-8. Run `python3 init_workspace.py` to seed the new template
-9. Run `python3 test_workspace.py` to verify
+Changes are required in 8 places across 4 files:
+
+1. `lib/workspace.py` — add the type name to the `VALID_TYPES` tuple
+2. `init_workspace.py` — add the type's directories (including `.github`) to
+   `get_workspace_dirs()`, and its files (including a type-specific
+   `AGENTS.md`) to `TEMPLATE_FILES`
+3. `test_workspace.py` — add the type's subdirectories to `TEMPLATE_SUBDIRS`,
+   and its files to `TEMPLATE_FILES` (the latter should include `AGENT_FILES`
+   — done automatically if you append it the way the existing entries do)
+4. `new_project.py` — add README content to `README_TEMPLATES`, `AGENTS.md`
+   fallback content to `AGENTS_TEMPLATES`, and a type-detection signature to
+   `_TYPE_SIGNATURES` in `list_projects.py`
+
+Then:
+
+5. Run `python3 init_workspace.py` to seed the new template
+6. Run `python3 test_workspace.py` to verify
+
+Note that `AGENT_REDIRECT_FILES` (`CLAUDE.md`, `.github/copilot-instructions.md`,
+`GEMINI.md`, `.clinerules`) needs no per-type change — it's identical across all
+template types and both scripts already loop over it automatically.
 
 ### Modifying an existing template
 
@@ -685,3 +829,11 @@ uv pip install -e .
 # Optionally remove requirements.txt once migrated
 rm requirements.txt
 ```
+
+---
+
+Workspace model v3.2 — adds `AGENTS.md` / `AGENT_REDIRECT_FILES` agent
+instruction files (seeded by `init_workspace.py`, backfilled by
+`new_project.py`), and documents `new_project.py --clone`,
+`list_projects.py --fetch`, and the `git_clone()` helper (all shipped in v3.1
+but not previously written up here).

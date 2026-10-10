@@ -27,6 +27,7 @@ devops/dev/
 │   ├── notes/
 │   └── learning/
 ├── experiments/    ← Disposable or exploratory work
+├── libraries/      ← Reference/documentation libraries, kept separate from projects/
 └── templates/      ← Project scaffolding templates
 ```
 
@@ -99,6 +100,20 @@ python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
 This clones straight into `projects/<name>` (name defaults to the repo name from the URL) and skips templating entirely — no `--type`, `--initial-commit`, or `--remote` needed. `list_projects.py` will pick it up automatically via file-signature detection.
 
 Don't use `--remote URL` for this — that flag only sets `origin` on a freshly-scaffolded, empty repo.
+
+---
+
+## Agent instructions
+
+Every scaffolded project (not `--clone`d ones) gets [`AGENTS.md`](https://agents.md)
+as the single source of truth for coding-agent instructions, plus small redirect
+files so tool-specific readers find it automatically: `CLAUDE.md` (Claude Code's
+`@AGENTS.md` import syntax), `.github/copilot-instructions.md`, `GEMINI.md`, and
+`.clinerules`. Edit `AGENTS.md` only — the redirects never need to change.
+
+If a project's `AGENTS.md` looks unusually thin, its local template predates this
+feature; run `python3 init_workspace.py` to seed the full version, then re-scaffold
+or hand-edit the project's copy.
 
 ---
 

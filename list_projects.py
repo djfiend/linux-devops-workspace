@@ -6,8 +6,8 @@ Lists all projects in the workspace with status information.
 
 Usage:
     python3 list_projects.py
-    python3 list_projects.py --type python
-    python3 list_projects.py --verbose
+    python3 list_projects.py --type python --verbose
+    python3 list_projects.py --fetch   # refresh ahead/behind counts from origin first
 """
 
 from __future__ import annotations
