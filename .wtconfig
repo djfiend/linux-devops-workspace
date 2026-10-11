@@ -1,0 +1,12 @@
+# .wtconfig — this repo's multi-agent contract settings (git-config syntax, tracked).
+# Read with:  git config -f .wtconfig <key>      (multi-valued: --get-all <key>)
+# Contract:   ~/devops/dev/libraries/library/plans/multi-agent-workflows/multi-agent-ready-contract.md
+#
+# wt.base          the one integration branch (C2.1). Topic branches merge here with --no-ff.
+# wt.gate          the one verification command; must exit 0 before handoff (C5.1).
+#                  scripts/check.sh lands in adoption phase 3 — until then it does not exist.
+# wt.mainEditAllow paths the main-checkout guard lets agents edit in the MAIN checkout
+#                  (one entry per line; gitignore-style). None here: all work happens in a worktree.
+[wt]
+	base = main
+	gate = scripts/check.sh
