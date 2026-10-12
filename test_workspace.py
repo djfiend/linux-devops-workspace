@@ -99,7 +99,7 @@ TEMPLATE_SUBDIRS: dict[str, list[str]] = {
 # Agent-instruction files: AGENTS.md is the canonical source, seeded per template
 # type; the rest are identical redirect stubs seeded from AGENT_REDIRECT_FILES.
 AGENT_FILES: list[str] = [
-    "AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md", "GEMINI.md", ".clinerules",
+    "AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md", ".gemini/settings.json", ".clinerules",
 ]
 
 TEMPLATE_FILES: dict[str, list[str]] = {
