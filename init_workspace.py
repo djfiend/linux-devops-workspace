@@ -172,9 +172,10 @@ Gotchas, assumptions, caveats.
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
-truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
-CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
-redirect here so instructions are maintained in one place.
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) —
+CLAUDE.md, .github/copilot-instructions.md, and .clinerules redirect here, and
+.gemini/settings.json points Gemini CLI at this file, so instructions are
+maintained in one place.
 
 ## Setup
 
@@ -270,9 +271,10 @@ Gotchas, assumptions, caveats.
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
-truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
-CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
-redirect here so instructions are maintained in one place.
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) —
+CLAUDE.md, .github/copilot-instructions.md, and .clinerules redirect here, and
+.gemini/settings.json points Gemini CLI at this file, so instructions are
+maintained in one place.
 
 ## Commands
 
@@ -343,9 +345,10 @@ Gotchas, assumptions, caveats.
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
-truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
-CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
-redirect here so instructions are maintained in one place.
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) —
+CLAUDE.md, .github/copilot-instructions.md, and .clinerules redirect here, and
+.gemini/settings.json points Gemini CLI at this file, so instructions are
+maintained in one place.
 
 ## Notes for agents
 
@@ -449,9 +452,10 @@ all:
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
-truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
-CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
-redirect here so instructions are maintained in one place.
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) —
+CLAUDE.md, .github/copilot-instructions.md, and .clinerules redirect here, and
+.gemini/settings.json points Gemini CLI at this file, so instructions are
+maintained in one place.
 
 ## Commands
 
@@ -588,9 +592,10 @@ if __name__ == "__main__":
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
-truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
-CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
-redirect here so instructions are maintained in one place.
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) —
+CLAUDE.md, .github/copilot-instructions.md, and .clinerules redirect here, and
+.gemini/settings.json points Gemini CLI at this file, so instructions are
+maintained in one place.
 
 ## Commands
 
@@ -702,9 +707,10 @@ variable "project_name" {
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
-truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) — see
-CLAUDE.md, .github/copilot-instructions.md, GEMINI.md, and .clinerules, which all
-redirect here so instructions are maintained in one place.
+truth for coding agents (Claude Code, Copilot, Gemini CLI, Cline, etc.) —
+CLAUDE.md, .github/copilot-instructions.md, and .clinerules redirect here, and
+.gemini/settings.json points Gemini CLI at this file, so instructions are
+maintained in one place.
 
 ## Commands
 
@@ -767,10 +773,11 @@ Clones straight into `projects/<name>` (name defaults to the URL's repo name), s
 ## Agent instructions
 
 Every scaffolded project ships with `AGENTS.md` (https://agents.md) as the single
-source of truth for coding-agent instructions, plus small redirect files so
+source of truth for coding-agent instructions, plus small pointer files so
 tool-specific readers find it automatically: `CLAUDE.md`,
-`.github/copilot-instructions.md`, `GEMINI.md`, and `.clinerules`. Edit `AGENTS.md`
-only — the redirects never need to change.
+`.github/copilot-instructions.md` and `.clinerules` (redirect stubs), and
+`.gemini/settings.json` (tells Gemini CLI to read `AGENTS.md`). Edit `AGENTS.md`
+only — the pointers never need to change.
 
 ## Available project types
 

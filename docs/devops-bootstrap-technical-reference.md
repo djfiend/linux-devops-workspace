@@ -1,6 +1,6 @@
 # DevOps Workspace Bootstrap — Technical Reference
 
-**Version:** 3.2 (Agent Instructions Edition)  
+**Version:** 3.3 (Agent Instructions Edition)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.9+, Git, uv, Linux
 
@@ -187,9 +187,10 @@ git_initial_commit(path)  # git add -A && git commit -m "Initial commit"
 ### Agent instruction files
 
 ```python
-AGENT_REDIRECT_FILES   # tuple of (relative_path, content) redirect stubs:
-                        # CLAUDE.md, .github/copilot-instructions.md,
-                        # GEMINI.md, .clinerules — all pointing back to AGENTS.md
+AGENT_REDIRECT_FILES   # tuple of (relative_path, content) pointer files:
+                        # CLAUDE.md, .github/copilot-instructions.md, .clinerules
+                        # (redirect stubs) and .gemini/settings.json
+                        # (context.fileName = ["AGENTS.md"]) — all lead to AGENTS.md
 ```
 
 `AGENTS.md` (https://agents.md) is the vendor-neutral, canonical source of truth for
@@ -227,8 +228,8 @@ Creates the full workspace directory tree and seeds all template files.
 2. **Syncs toolkit scripts** from the repo to `workspace.parent/` (`~/devops/`) — installs missing files, overwrites stale copies (mtime-based)
 3. Creates all workspace and template directories (idempotent)
 4. Writes template seed files into `templates/project-*/`, including each type's
-   `AGENTS.md` and the shared `AGENT_REDIRECT_FILES` stubs (`CLAUDE.md`,
-   `.github/copilot-instructions.md`, `GEMINI.md`, `.clinerules`)
+   `AGENTS.md` and the shared `AGENT_REDIRECT_FILES` (`CLAUDE.md`,
+   `.github/copilot-instructions.md`, `.clinerules`, `.gemini/settings.json`)
 5. Syncs the root `README.md` into `dev/` — installs it if missing, overwrites it if its content has drifted from the current `ROOT_README` template (content-based, via `sync_file()`; not mtime-based like step 2)
 6. Reports git, uv, and Python availability
 
@@ -316,8 +317,9 @@ automatically via its normal file-signature type detection.
 
 Every scaffolded project (not `--clone`d ones) gets `AGENTS.md` as the
 canonical source of truth for coding-agent instructions, plus the
-`AGENT_REDIRECT_FILES` stubs (`CLAUDE.md`, `.github/copilot-instructions.md`,
-`GEMINI.md`, `.clinerules`) so tool-specific readers find it. Only `AGENTS.md`
+`AGENT_REDIRECT_FILES` (`CLAUDE.md`, `.github/copilot-instructions.md`,
+`.clinerules` redirect stubs, plus `.gemini/settings.json`, which sets Gemini
+CLI's `context.fileName` to `AGENTS.md`) so tool-specific readers find it. Only `AGENTS.md`
 carries type-specific content; the redirects are identical across all types.
 
 `new_project.py` ensures these files exist through two paths:
@@ -394,7 +396,7 @@ Read-only workspace validator. Makes no changes.
 - All standard directories (`projects/`, `docs/runbooks/`, etc.)
 - All 6 template directories with their subdirectories (every type now includes
   `.github`, added for `.github/copilot-instructions.md`)
-- All template seed files (`.gitignore`, `README.md`, `pyproject.toml` for Python, type-specific files) plus the agent instruction files from `AGENT_FILES` (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, `.clinerules`) for every template type
+- All template seed files (`.gitignore`, `README.md`, `pyproject.toml` for Python, type-specific files) plus the agent instruction files from `AGENT_FILES` (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.gemini/settings.json`, `.clinerules`) for every template type
 - Git availability and identity configuration
 - External tools: `git` (required), `python3` (required), `uv` (required), `code` (optional)
 - Python version (warns below 3.9, fails below 3.8)
@@ -502,8 +504,8 @@ locally, which can be stale.
 
 Every template below also includes the same agent instruction file set, omitted
 from the trees to avoid repeating it six times: a type-specific `AGENTS.md` plus
-the identical `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, and
-`.clinerules` redirect stubs. See [Agent instruction
+the identical `CLAUDE.md`, `.github/copilot-instructions.md` and `.clinerules`
+redirect stubs and `.gemini/settings.json`. See [Agent instruction
 files](#agent-instruction-files-1) under `new_project.py` for how they're
 seeded and backfilled.
 
@@ -803,7 +805,7 @@ Then:
 6. Run `python3 test_workspace.py` to verify
 
 Note that `AGENT_REDIRECT_FILES` (`CLAUDE.md`, `.github/copilot-instructions.md`,
-`GEMINI.md`, `.clinerules`) needs no per-type change — it's identical across all
+`.clinerules`, `.gemini/settings.json`) needs no per-type change — it's identical across all
 template types and both scripts already loop over it automatically.
 
 ### Modifying an existing template
@@ -831,6 +833,11 @@ rm requirements.txt
 ```
 
 ---
+
+Workspace model v3.3 — Gemini CLI is pointed at `AGENTS.md` with
+`.gemini/settings.json` (`context.fileName`) instead of a `GEMINI.md` redirect stub.
+Existing workspaces keep their old stub (never deleted; harmless) and gain the
+settings file on the next `init_workspace.py` run.
 
 Workspace model v3.2 — adds `AGENTS.md` / `AGENT_REDIRECT_FILES` agent
 instruction files (seeded by `init_workspace.py`, backfilled by

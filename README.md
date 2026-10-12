@@ -106,10 +106,16 @@ Don't use `--remote URL` for this — that flag only sets `origin` on a freshly-
 ## Agent instructions
 
 Every scaffolded project (not `--clone`d ones) gets [`AGENTS.md`](https://agents.md)
-as the single source of truth for coding-agent instructions, plus small redirect
+as the single source of truth for coding-agent instructions, plus small pointer
 files so tool-specific readers find it automatically: `CLAUDE.md` (Claude Code's
-`@AGENTS.md` import syntax), `.github/copilot-instructions.md`, `GEMINI.md`, and
-`.clinerules`. Edit `AGENTS.md` only — the redirects never need to change.
+`@AGENTS.md` import syntax), `.github/copilot-instructions.md`, `.clinerules`, and
+`.gemini/settings.json` (Gemini CLI's `context.fileName` setting, so Gemini reads
+`AGENTS.md` itself). Edit `AGENTS.md` only — the pointers never need to change.
+
+Workspaces created before v3.3 still have a `GEMINI.md` stub in their local
+templates (`init_workspace.py` never overwrites or deletes files). It's harmless —
+Gemini CLI no longer reads it once `.gemini/settings.json` is present — and you can
+delete it from `templates/project-*/` and existing projects at your convenience.
 
 If a project's `AGENTS.md` looks unusually thin, its local template predates this
 feature; run `python3 init_workspace.py` to seed the full version, then re-scaffold
