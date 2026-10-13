@@ -11,7 +11,8 @@
 #   4. actionlint            GitHub Actions workflows (.github/workflows/)
 #   5. compile               every .py compiles under the running Python (no byte-code written)
 #   6. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
-#   7. integration           init_workspace → new_project (every type) → test_workspace,
+#   7. integration           init_workspace → new_project (every type, plus --initial-commit
+#                            identity checks) → test_workspace,
 #                            in a throwaway HOME; the real ~/devops is never touched
 #
 # Requirements: bash, git, python3 (>= 3.10), uv. Lint tools are pinned below and run
@@ -91,6 +92,45 @@ guard_hook_tests() {
     PYTHONDONTWRITEBYTECODE=1 "$PYTHON" -m unittest discover -s .claude/hooks/tests
 }
 
+identity_checks() {
+    # --initial-commit must resolve git identity the way `git commit` does
+    # (lib/workspace.py git_identity_configured). Runs inside integration's sandbox:
+    # HOME is a temp dir and system config is off, so only what is set here counts.
+    local ws="$1" sandbox="$2" proj
+    local -a clean_env=(env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME
+        -u GIT_COMMITTER_EMAIL -u EMAIL GIT_CONFIG_NOSYSTEM=1)
+
+    # 1. Identity from environment variables only -> the initial commit is made.
+    proj="$ws/projects/gate-ident-env"
+    "${clean_env[@]}" GIT_AUTHOR_NAME="Gate Author" GIT_AUTHOR_EMAIL=author@example.invalid \
+        GIT_COMMITTER_NAME="Gate Committer" GIT_COMMITTER_EMAIL=committer@example.invalid \
+        "$PYTHON" new_project.py --name gate-ident-env --type generic --workspace "$ws" \
+        --no-uv --initial-commit >"$sandbox/ident-env.log" 2>&1 ||
+        { cat "$sandbox/ident-env.log"; return 1; }
+    if ! git -C "$proj" rev-parse --verify -q HEAD >/dev/null; then
+        cat "$sandbox/ident-env.log"
+        echo "  identity (env only): no initial commit in $proj" >&2
+        return 1
+    fi
+    echo "  new_project.py --initial-commit, env-only identity: committed"
+
+    # 2. No identity resolvable (user.useConfigOnly, nothing set) -> skipped with a
+    #    warning, exit 0, no commit.
+    proj="$ws/projects/gate-ident-none"
+    "${clean_env[@]}" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly \
+        GIT_CONFIG_VALUE_0=true \
+        "$PYTHON" new_project.py --name gate-ident-none --type generic --workspace "$ws" \
+        --no-uv --initial-commit >"$sandbox/ident-none.log" 2>&1 ||
+        { cat "$sandbox/ident-none.log"; return 1; }
+    if git -C "$proj" rev-parse --verify -q HEAD >/dev/null ||
+        ! grep -q "skipping the initial commit" "$sandbox/ident-none.log"; then
+        cat "$sandbox/ident-none.log"
+        echo "  identity (none): expected a skipped commit and a warning" >&2
+        return 1
+    fi
+    echo "  new_project.py --initial-commit, no identity: skipped with warning"
+}
+
 integration() {
     # Full bootstrap in a sandbox: HOME and the workspace both live in a temp dir.
     local sandbox ws rc=0
@@ -110,6 +150,7 @@ integration() {
                 { cat "$sandbox/new-$t.log"; exit 1; }
             echo "  new_project.py --type $t: ok"
         done
+        identity_checks "$ws" "$sandbox" || exit 1
         "$PYTHON" test_workspace.py --workspace "$ws" >"$sandbox/test.log" 2>&1 ||
             { cat "$sandbox/test.log"; exit 1; }
         tail -n 1 "$sandbox/test.log" | sed 's/^/  test_workspace.py:/'

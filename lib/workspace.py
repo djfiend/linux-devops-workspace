@@ -233,19 +233,24 @@ def uv_available() -> bool:
     return shutil.which("uv") is not None
 
 
-def git_identity_configured() -> bool:
-    """Return True if git user.name and user.email are set globally."""
+def git_identity_configured(cwd: Path | None = None) -> bool:
+    """Return True if git can resolve an author and committer identity.
+
+    Asks git itself (``git var GIT_AUTHOR_IDENT`` / ``GIT_COMMITTER_IDENT``), which
+    resolves identity exactly as ``git commit`` does: the ``GIT_AUTHOR_*`` /
+    ``GIT_COMMITTER_*`` environment variables, then every config scope (system,
+    global, repository) — and fails when ``git commit`` would. Pass ``cwd`` to
+    include that repository's own config.
+    """
     try:
-        name = subprocess.run(
-            ["git", "config", "--global", "user.name"], capture_output=True, text=True
-        ).stdout.strip()
-
-        email = subprocess.run(
-            ["git", "config", "--global", "user.email"], capture_output=True, text=True
-        ).stdout.strip()
-
-        return bool(name and email)
-    except Exception:
+        for var in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
+            result = subprocess.run(
+                ["git", "var", var], cwd=cwd, capture_output=True, text=True
+            )
+            if result.returncode != 0:
+                return False
+        return True
+    except OSError:
         return False
 
 
@@ -332,12 +337,13 @@ def git_initial_commit(project_path: Path, dry_run: bool = False) -> None:
         ok("  DryRun:  git add -A && git commit -m 'Initial commit'")
         return
 
-    if not git_identity_configured():
+    if not git_identity_configured(cwd=project_path):
         warn(
-            "Git identity not configured. Run:\n"
+            "Git identity not configured — skipping the initial commit. Run:\n"
             "    git config --global user.name  'Your Name'\n"
             "    git config --global user.email 'you@example.com'\n"
-            "Then re-run with --initial-commit."
+            "(or set GIT_AUTHOR_NAME/EMAIL and GIT_COMMITTER_NAME/EMAIL), "
+            "then commit by hand."
         )
         return
 
