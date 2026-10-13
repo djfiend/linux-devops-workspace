@@ -21,12 +21,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from lib.workspace import (
+    VALID_TYPES,
     _c,
     header,
     info,
     resolve_workspace_path,
     warn,
-    VALID_TYPES,
 )
 
 _TYPE_SIGNATURES: list[tuple[str, list[str]]] = [
@@ -89,8 +89,10 @@ def get_git_info(project_path: Path, fetch: bool = False) -> dict:
             if len(parts) == 2:
                 behind, ahead = parts
                 parts_str = []
-                if int(ahead)  > 0: parts_str.append(f"↑{ahead}")
-                if int(behind) > 0: parts_str.append(f"↓{behind}")
+                if int(ahead) > 0:
+                    parts_str.append(f"↑{ahead}")
+                if int(behind) > 0:
+                    parts_str.append(f"↓{behind}")
                 if parts_str:
                     info_dict["ahead_behind"] = " ".join(parts_str)
 

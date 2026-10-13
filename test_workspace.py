@@ -24,17 +24,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from init_workspace import ROOT_README
 from lib.workspace import (
+    TOOLKIT_FILES,
+    VALID_TYPES,
     _c,
     git_available,
     git_identity_configured,
     header,
     info,
     resolve_workspace_path,
-    TOOLKIT_FILES,
-    VALID_TYPES,
 )
-from init_workspace import ROOT_README
 
 
 @dataclass
@@ -254,14 +254,19 @@ def main() -> int:
 
     devops_root = workspace.parent
 
-    header("Toolkit files");         check_toolkit_files(suite, devops_root)
-    header("Workspace root");        check_workspace_root(suite, workspace)
-    header("Workspace directories"); check_workspace_dirs(suite, workspace)
-    header("Workspace README");      check_root_readme(suite, workspace)
-    header("Templates");             check_templates(suite, workspace)
-    header("Git");                   check_git(suite)
-    header("Tools");                 check_tools(suite)
-    header("Python");                check_python_version(suite)
+    sections = [
+        ("Toolkit files", lambda: check_toolkit_files(suite, devops_root)),
+        ("Workspace root", lambda: check_workspace_root(suite, workspace)),
+        ("Workspace directories", lambda: check_workspace_dirs(suite, workspace)),
+        ("Workspace README", lambda: check_root_readme(suite, workspace)),
+        ("Templates", lambda: check_templates(suite, workspace)),
+        ("Git", lambda: check_git(suite)),
+        ("Tools", lambda: check_tools(suite)),
+        ("Python", lambda: check_python_version(suite)),
+    ]
+    for title, run_checks in sections:
+        header(title)
+        run_checks()
 
     header("Results")
     suite.print_results(verbose=args.verbose)

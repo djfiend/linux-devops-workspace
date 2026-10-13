@@ -21,19 +21,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from lib.workspace import (
+    AGENT_REDIRECT_FILES,
+    TOOLKIT_FILES,
     copy_if_newer,
     ensure_dir,
     ensure_file,
-    error,
+    git_available,
     header,
     info,
     resolve_workspace_path,
     sync_file,
-    warn,
-    git_available,
     uv_available,
-    AGENT_REDIRECT_FILES,
-    TOOLKIT_FILES,
+    warn,
 )
 
 

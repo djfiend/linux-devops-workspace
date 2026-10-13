@@ -27,13 +27,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from lib.workspace import (
+    AGENT_REDIRECT_FILES,
+    VALID_TYPES,
     copy_template,
     ensure_dir,
     ensure_file,
     error,
     get_template_path,
     git_available,
-    uv_available,
     git_clone,
     git_init,
     git_initial_commit,
@@ -43,8 +44,7 @@ from lib.workspace import (
     ok,
     resolve_workspace_path,
     skip,
-    AGENT_REDIRECT_FILES,
-    VALID_TYPES,
+    uv_available,
     warn,
 )
 
@@ -172,9 +172,8 @@ def main() -> int:
 
         header("Cloning repository")
         ensure_dir(projects, dry_run=args.dry_run)
-        if not git_clone(args.clone, project_dir, dry_run=args.dry_run):
-            if not args.dry_run:
-                return 1
+        if not git_clone(args.clone, project_dir, dry_run=args.dry_run) and not args.dry_run:
+            return 1
 
         header("Done")
         info(f"  Project ready: {project_dir}")
@@ -220,7 +219,7 @@ def main() -> int:
             content = readme_path.read_text(encoding="utf-8")
             if "<project-name>" in content:
                 readme_path.write_text(content.replace("<project-name>", args.name), encoding="utf-8")
-                info(f"  Updated: README.md")
+                info("  Updated: README.md")
             else:
                 skip("  Exists:  README.md")
     else:
@@ -232,7 +231,7 @@ def main() -> int:
             content = agents_path.read_text(encoding="utf-8")
             if "<project-name>" in content:
                 agents_path.write_text(content.replace("<project-name>", args.name), encoding="utf-8")
-                info(f"  Updated: AGENTS.md")
+                info("  Updated: AGENTS.md")
             else:
                 skip("  Exists:  AGENTS.md")
     else:
