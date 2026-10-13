@@ -20,6 +20,7 @@ Limits: only Claude Code's file-edit tools are checked — shell writes (sed -i,
 are not. Fails open on malformed input so a bug here can never brick a session.
 Exit 2 = block (stderr is shown to the model); exit 0 = allow. Stdlib only.
 """
+
 import fnmatch
 import json
 import os
@@ -33,7 +34,9 @@ ALWAYS_ALLOWED_TOP_DIRS = {".worktrees"}
 
 def git(cwd: Path, *args: str) -> str:
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
-    r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, env=env)
+    r = subprocess.run(
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True, env=env
+    )
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
@@ -73,13 +76,15 @@ def main() -> int:
     if not target:
         return 0
 
-    project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".").resolve()
+    project = Path(
+        os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or "."
+    ).resolve()
     git_dir = git(project, "rev-parse", "--absolute-git-dir")
     common_dir = git(project, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if not git_dir or not common_dir:
-        return 0                                   # not a git repo
+        return 0  # not a git repo
     if Path(git_dir).resolve() != Path(common_dir).resolve():
-        return 0                                   # linked worktree: this is where work belongs
+        return 0  # linked worktree: this is where work belongs
 
     top = Path(git(project, "rev-parse", "--show-toplevel")).resolve()
     path = Path(target)
@@ -87,7 +92,7 @@ def main() -> int:
     try:
         rel = PurePosixPath(path.relative_to(top).as_posix())
     except ValueError:
-        return 0                                   # outside this repo
+        return 0  # outside this repo
     if is_allowed(rel, allow_patterns(top)):
         return 0
 

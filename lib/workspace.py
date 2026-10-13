@@ -24,13 +24,13 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 
 _ANSI = {
-    "cyan":    "\033[36m",
-    "green":   "\033[32m",
-    "yellow":  "\033[33m",
-    "red":     "\033[31m",
-    "gray":    "\033[90m",
-    "reset":   "\033[0m",
-    "bold":    "\033[1m",
+    "cyan": "\033[36m",
+    "green": "\033[32m",
+    "yellow": "\033[33m",
+    "red": "\033[31m",
+    "gray": "\033[90m",
+    "reset": "\033[0m",
+    "bold": "\033[1m",
 }
 
 _USE_COLOR = sys.stdout.isatty()
@@ -101,6 +101,7 @@ def resolve_workspace_path(override: str | None = None) -> Path:
 # ---------------------------------------------------------------------------
 # Idempotent filesystem helpers
 # ---------------------------------------------------------------------------
+
 
 def ensure_dir(path: Path, dry_run: bool = False) -> bool:
     """
@@ -223,6 +224,7 @@ def copy_template(template_path: Path, dest_path: Path, dry_run: bool = False) -
 # Git helpers
 # ---------------------------------------------------------------------------
 
+
 def git_available() -> bool:
     return shutil.which("git") is not None
 
@@ -235,13 +237,11 @@ def git_identity_configured() -> bool:
     """Return True if git user.name and user.email are set globally."""
     try:
         name = subprocess.run(
-            ["git", "config", "--global", "user.name"],
-            capture_output=True, text=True
+            ["git", "config", "--global", "user.name"], capture_output=True, text=True
         ).stdout.strip()
 
         email = subprocess.run(
-            ["git", "config", "--global", "user.email"],
-            capture_output=True, text=True
+            ["git", "config", "--global", "user.email"], capture_output=True, text=True
         ).stdout.strip()
 
         return bool(name and email)
@@ -309,12 +309,18 @@ def git_clone(remote_url: str, dest_path: Path, dry_run: bool = False) -> bool:
         ok(f"  DryRun:  git clone {remote_url} {dest_path}")
         return False
 
-    info("  If this is a private repo, you may be prompted to authenticate "
-         "(SSH passphrase, or an HTTPS credential manager/browser login).")
+    info(
+        "  If this is a private repo, you may be prompted to authenticate "
+        "(SSH passphrase, or an HTTPS credential manager/browser login)."
+    )
 
-    result = subprocess.run(["git", "clone", remote_url, str(dest_path)], cwd=dest_path.parent)
+    result = subprocess.run(
+        ["git", "clone", remote_url, str(dest_path)], cwd=dest_path.parent
+    )
     if result.returncode != 0:
-        error(f"git clone failed (exit code {result.returncode}) — see Git's output above.")
+        error(
+            f"git clone failed (exit code {result.returncode}) — see Git's output above."
+        )
         return False
 
     ok(f"  Git:     cloned {remote_url}")
@@ -356,22 +362,31 @@ def git_initial_commit(project_path: Path, dry_run: bool = False) -> None:
 # documented `context.fileName` setting). Add a tuple here to support another tool.
 AGENT_REDIRECT_FILES: tuple[tuple[str, str], ...] = (
     ("CLAUDE.md", "See @AGENTS.md for full project instructions.\n"),
-    (".github/copilot-instructions.md", """\
+    (
+        ".github/copilot-instructions.md",
+        """\
 This project's coding-agent instructions live in [AGENTS.md](../AGENTS.md) at the
 project root. Treat that file as authoritative for conventions, commands, and
 constraints.
-"""),
-    (".gemini/settings.json", """\
+""",
+    ),
+    (
+        ".gemini/settings.json",
+        """\
 {
   "context": {
     "fileName": ["AGENTS.md"]
   }
 }
-"""),
-    (".clinerules", """\
+""",
+    ),
+    (
+        ".clinerules",
+        """\
 This project follows the AGENTS.md standard (https://agents.md). See AGENTS.md at
 the project root for full instructions before making changes.
-"""),
+""",
+    ),
 )
 
 

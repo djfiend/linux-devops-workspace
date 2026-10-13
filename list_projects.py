@@ -31,10 +31,10 @@ from lib.workspace import (
 
 _TYPE_SIGNATURES: list[tuple[str, list[str]]] = [
     ("terraform", ["main.tf", "variables.tf"]),
-    ("ansible",   ["ansible.cfg", "playbooks"]),
-    ("docker",    ["Dockerfile", "docker-compose.yml"]),
-    ("python",    ["pyproject.toml", "src/__init__.py"]),
-    ("bash",      ["scripts/main.sh"]),
+    ("ansible", ["ansible.cfg", "playbooks"]),
+    ("docker", ["Dockerfile", "docker-compose.yml"]),
+    ("python", ["pyproject.toml", "src/__init__.py"]),
+    ("bash", ["scripts/main.sh"]),
 ]
 
 
@@ -52,8 +52,12 @@ def _git(args: list[str], cwd: Path) -> tuple[int, str]:
 
 def get_git_info(project_path: Path, fetch: bool = False) -> dict:
     info_dict: dict = {
-        "initialized": False, "branch": None, "remote": None,
-        "is_dirty": False, "last_commit": None, "ahead_behind": None,
+        "initialized": False,
+        "branch": None,
+        "remote": None,
+        "is_dirty": False,
+        "last_commit": None,
+        "ahead_behind": None,
     }
     if not (project_path / ".git").is_dir():
         return info_dict
@@ -82,8 +86,15 @@ def get_git_info(project_path: Path, fetch: bool = False) -> dict:
         info_dict["last_commit"] = last
 
     if info_dict["remote"] and info_dict["branch"]:
-        rc, ab = _git(["rev-list", "--left-right", "--count",
-                        f"origin/{info_dict['branch']}...HEAD"], project_path)
+        rc, ab = _git(
+            [
+                "rev-list",
+                "--left-right",
+                "--count",
+                f"origin/{info_dict['branch']}...HEAD",
+            ],
+            project_path,
+        )
         if rc == 0 and ab:
             parts = ab.split()
             if len(parts) == 2:
@@ -104,11 +115,13 @@ class Project:
     name: str
     path: Path
     type: str
-    git:  dict       = field(default_factory=dict)
-    has_venv: bool   = False
+    git: dict = field(default_factory=dict)
+    has_venv: bool = False
 
 
-def scan_projects(workspace: Path, filter_type: str | None = None, fetch: bool = False) -> list[Project]:
+def scan_projects(
+    workspace: Path, filter_type: str | None = None, fetch: bool = False
+) -> list[Project]:
     projects_dir = workspace / "projects"
     if not projects_dir.is_dir():
         return []
@@ -122,24 +135,31 @@ def scan_projects(workspace: Path, filter_type: str | None = None, fetch: bool =
         if filter_type and project_type != filter_type:
             continue
 
-        projects.append(Project(
-            name     = entry.name,
-            path     = entry,
-            type     = project_type,
-            git      = get_git_info(entry, fetch=fetch),
-            has_venv = (entry / ".venv").is_dir(),
-        ))
+        projects.append(
+            Project(
+                name=entry.name,
+                path=entry,
+                type=project_type,
+                git=get_git_info(entry, fetch=fetch),
+                has_venv=(entry / ".venv").is_dir(),
+            )
+        )
     return projects
 
 
-_COL_NAME   = 30
-_COL_TYPE   = 12
+_COL_NAME = 30
+_COL_TYPE = 12
 _COL_BRANCH = 16
 _COL_COMMIT = 18
 
 _TYPE_COLORS: dict[str, str] = {
-    "python": "cyan", "bash": "yellow", "generic": "gray",
-    "ansible": "green", "docker": "cyan", "terraform": "yellow", "unknown": "gray",
+    "python": "cyan",
+    "bash": "yellow",
+    "generic": "gray",
+    "ansible": "green",
+    "docker": "cyan",
+    "terraform": "yellow",
+    "unknown": "gray",
 }
 
 
@@ -151,8 +171,8 @@ def _git_status_label(git: dict) -> str:
     if not git["initialized"]:
         return _c("gray", "no git")
     branch = git["branch"] or "?"
-    dirty  = _c("yellow", " *") if git["is_dirty"] else ""
-    ab     = f" {_c('yellow', git['ahead_behind'])}" if git["ahead_behind"] else ""
+    dirty = _c("yellow", " *") if git["is_dirty"] else ""
+    ab = f" {_c('yellow', git['ahead_behind'])}" if git["ahead_behind"] else ""
     return f"{_c('green', branch)}{dirty}{ab}"
 
 
@@ -168,12 +188,16 @@ def print_table(projects: list[Project], verbose: bool) -> None:
     print("  " + _c("gray", "─" * (len(header_line) - 2)))
 
     for p in projects:
-        name_col   = f"{p.name:<{_COL_NAME}}"
-        type_col   = _type_label(p.type)
-        git_col    = _git_status_label(p.git)
-        commit_col = _c("gray", (p.git.get("last_commit") or "no commits")[:_COL_COMMIT])
-        venv_col   = _c("green", "venv ✓") if p.has_venv else _c("gray", "no venv")
-        print(f"  {name_col} {type_col} {git_col:<{_COL_BRANCH + 20}} {commit_col:<{_COL_COMMIT + 10}} {venv_col}")
+        name_col = f"{p.name:<{_COL_NAME}}"
+        type_col = _type_label(p.type)
+        git_col = _git_status_label(p.git)
+        commit_col = _c(
+            "gray", (p.git.get("last_commit") or "no commits")[:_COL_COMMIT]
+        )
+        venv_col = _c("green", "venv ✓") if p.has_venv else _c("gray", "no venv")
+        print(
+            f"  {name_col} {type_col} {git_col:<{_COL_BRANCH + 20}} {commit_col:<{_COL_COMMIT + 10}} {venv_col}"
+        )
 
         if verbose:
             print(f"    {_c('gray', str(p.path))}")
@@ -192,30 +216,43 @@ def print_summary(projects: list[Project]) -> None:
     if "unknown" in type_counts:
         parts.append(f"{type_counts['unknown']} unknown")
 
-    git_count  = sum(1 for p in projects if p.git["initialized"])
+    git_count = sum(1 for p in projects if p.git["initialized"])
     venv_count = sum(1 for p in projects if p.has_venv)
     dirty_count = sum(1 for p in projects if p.git.get("is_dirty"))
 
     print()
     print(f"  {_c('bold', str(len(projects)))} projects  —  {', '.join(parts)}")
-    print(f"  {_c('green', str(git_count))} with git    {_c('green', str(venv_count))} with venv"
-          + (f"    {_c('yellow', str(dirty_count) + ' dirty')}" if dirty_count else ""))
+    print(
+        f"  {_c('green', str(git_count))} with git    {_c('green', str(venv_count))} with venv"
+        + (f"    {_c('yellow', str(dirty_count) + ' dirty')}" if dirty_count else "")
+    )
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="List all projects in the DevOps workspace.")
+    parser = argparse.ArgumentParser(
+        description="List all projects in the DevOps workspace."
+    )
     parser.add_argument("--workspace", metavar="PATH", help="Override workspace root")
-    parser.add_argument("--type", "-t", choices=list(VALID_TYPES) + ["unknown"],
-                        metavar="TYPE", help="Filter by project type")
-    parser.add_argument("--verbose", "-v", action="store_true",
-                        help="Show project path and remote URL")
-    parser.add_argument("--fetch", action="store_true",
-                        help="Fetch from origin before computing ahead/behind status (slower, network required)")
+    parser.add_argument(
+        "--type",
+        "-t",
+        choices=list(VALID_TYPES) + ["unknown"],
+        metavar="TYPE",
+        help="Filter by project type",
+    )
+    parser.add_argument(
+        "--verbose", "-v", action="store_true", help="Show project path and remote URL"
+    )
+    parser.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Fetch from origin before computing ahead/behind status (slower, network required)",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
-    args      = parse_args()
+    args = parse_args()
     workspace = resolve_workspace_path(args.workspace)
 
     header("DevOps Projects")
@@ -234,7 +271,12 @@ def main() -> int:
     if not projects:
         print(_c("gray", f"  No {args.type + ' ' if args.type else ''}projects found."))
         if not args.type:
-            print(_c("gray", "  Create one: python3 new_project.py --name my-project --type python"))
+            print(
+                _c(
+                    "gray",
+                    "  Create one: python3 new_project.py --name my-project --type python",
+                )
+            )
         return 0
 
     print_table(projects, verbose=args.verbose)
