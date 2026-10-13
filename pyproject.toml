@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "devops-workspace"
+# Static version (decision 2026-10-13): bump here in the release commit; the gate
+# fails if HEAD carries a v* tag that doesn't match.
+version = "4.0.0.dev0"
+description = "DevOps workspace bootstrap toolkit and the wt git-worktree helper"
+readme = "README.md"
+requires-python = ">=3.10"   # oldest supported Python; also MIN_PYTHON, check.sh, CI matrix
+authors = [{ name = "Josh Johnson", email = "djfiend@djfiend.com" }]
+dependencies = []            # stdlib only at runtime
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Private :: Do Not Upload",
+]
+
+[project.urls]
+Repository = "https://github.com/djfiend/linux-devops-workspace"
+
+[project.scripts]
+devops-init = "devops_workspace.cli.init_workspace:main"
+devops-new = "devops_workspace.cli.new_project:main"
+devops-test = "devops_workspace.cli.test_workspace:main"
+devops-list = "devops_workspace.cli.list_projects:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/devops_workspace"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/", "docs/", "scripts/", "tests/", "README.md", "AGENTS.md"]
+
+# --- ruff (gate: scripts/check.sh; version pinned there as RUFF_VERSION) ---------
+[tool.ruff]
+target-version = "py310"   # oldest supported Python
+line-length = 88
+# Markdown code blocks in docs/ are hand-aligned reference snippets, not code to format.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I isort, UP pyupgrade, B bugbear, SIM simplify.
+# An explicit list, so new ruff defaults never change the gate without a commit.
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+# Line length is the formatter's job; E501 would only flag long strings it can't split.
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["devops_workspace"]
+
+[tool.ruff.format]
+# ruff format defaults (Black-compatible): double quotes, spaces, magic trailing comma.

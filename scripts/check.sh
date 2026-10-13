@@ -5,7 +5,7 @@
 # same script, so a local pass and a CI pass mean the same thing (C5.2).
 #
 # Steps (all run; the summary lists every failure):
-#   1. ruff check            lint, explicit rule set in ruff.toml
+#   1. ruff check            lint, explicit rule set in pyproject.toml [tool.ruff]
 #   2. ruff format --check   formatting
 #   3. shellcheck            shell scripts under scripts/
 #   4. actionlint            GitHub Actions workflows (.github/workflows/)
@@ -24,7 +24,7 @@
 
 set -euo pipefail
 
-RUFF_VERSION="0.17.0"            # keep in step with ruff.toml
+RUFF_VERSION="0.17.0"            # keep in step with pyproject.toml [tool.ruff]
 SHELLCHECK_PY_VERSION="0.11.0.1" # PyPI wheel of ShellCheck 0.11.0
 ACTIONLINT_PY_VERSION="1.7.12.25" # PyPI wheel of actionlint 1.7.12
 PROJECT_TYPES=(python bash generic ansible docker terraform)

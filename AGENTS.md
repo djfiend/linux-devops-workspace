@@ -19,7 +19,7 @@ All scripts accept `--workspace PATH` to target a non-default workspace location
 
 **Gate (contract C5):** `scripts/check.sh` — the one command that must exit 0 before handoff, declared as `wt.gate` in [`.wtconfig`](.wtconfig). CI (`.github/workflows/check.yml`) runs the same script on Python 3.10 and 3.14. It runs every step and prints a summary:
 
-- `ruff check` and `ruff format --check` (settings in `ruff.toml`; ruff version pinned in `check.sh`)
+- `ruff check` and `ruff format --check` (settings in `pyproject.toml` `[tool.ruff]`; ruff version pinned in `check.sh`)
 - `shellcheck` on `scripts/*.sh`, `actionlint` on the workflows
 - compile every `.py` under the running Python
 - the main-checkout guard hook tests (`python3 -m unittest discover -s .claude/hooks/tests -v`; temp repos only)

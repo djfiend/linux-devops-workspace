@@ -148,7 +148,7 @@ def sync_file(path: Path, content: str, dry_run: bool = False) -> bool:
     Unlike ensure_file(), this does NOT preserve user edits — it's for
     tool-generated/informational files (e.g. the workspace root README) that
     should stay in sync with the source of truth on every init_workspace.py
-    run, the same way TOOLKIT_FILES are kept current via copy_if_newer().
+    run.
     Returns True if the file was (or would be) written.
     """
     if path.exists():
@@ -166,29 +166,6 @@ def sync_file(path: Path, content: str, dry_run: bool = False) -> bool:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     ok(f"  {label}: {path}")
-    return True
-
-
-def copy_if_newer(src: Path, dest: Path, dry_run: bool = False) -> bool:
-    """
-    Copy src to dest if dest is missing or src has a newer mtime.
-    Returns True if the file was (or would be) copied.
-    """
-    if dest.exists():
-        if src.stat().st_mtime <= dest.stat().st_mtime:
-            skip(f"  Up-to-date: {dest.name}")
-            return False
-        label = "Updated"
-    else:
-        label = "Installed"
-
-    if dry_run:
-        ok(f"  DryRun:  {label.lower()} {dest.name}")
-        return False
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, dest)
-    ok(f"  {label}: {dest}")
     return True
 
 
@@ -402,19 +379,30 @@ the project root for full instructions before making changes.
 
 VALID_TYPES = ("python", "bash", "generic", "ansible", "docker", "terraform")
 
-# Oldest Python the toolkit supports. Also in ruff.toml (target-version), scripts/check.sh
-# and the CI matrix — change them together.
+# Oldest Python the toolkit supports. Also in pyproject.toml (requires-python and
+# [tool.ruff] target-version), scripts/check.sh and the CI matrix — change them together.
 MIN_PYTHON = (3, 10)
 
-# Toolkit scripts deployed from the repo into the devops root by init_workspace.py.
-# test_workspace.py uses this same list to verify they are present.
-TOOLKIT_FILES = (
+# Files the v3 "self-sync" copied from the repo into the devops root (~/devops/).
+# Since v4 the toolkit is an installed package (uv tool install); these copies are
+# stale leftovers. devops-init and devops-test report them but never delete them.
+# See docs/migrating-to-v4.md.
+LEGACY_TOOLKIT_FILES = (
     "init_workspace.py",
     "new_project.py",
     "test_workspace.py",
     "list_projects.py",
     "lib/workspace.py",
 )
+
+
+def legacy_toolkit_copies(devops_root: Path) -> list[Path]:
+    """Return the v3 self-synced toolkit copies still present under devops_root."""
+    return [
+        devops_root / rel
+        for rel in LEGACY_TOOLKIT_FILES
+        if (devops_root / rel).is_file()
+    ]
 
 
 def get_template_name(project_type: str) -> str:
