@@ -8,9 +8,10 @@
 #   1. ruff check            lint, explicit rule set in ruff.toml
 #   2. ruff format --check   formatting
 #   3. shellcheck            shell scripts under scripts/
-#   4. compile               every .py compiles under the running Python (no byte-code written)
-#   5. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
-#   6. integration           init_workspace → new_project (every type) → test_workspace,
+#   4. actionlint            GitHub Actions workflows (.github/workflows/)
+#   5. compile               every .py compiles under the running Python (no byte-code written)
+#   6. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
+#   7. integration           init_workspace → new_project (every type) → test_workspace,
 #                            in a throwaway HOME; the real ~/devops is never touched
 #
 # Requirements: bash, git, python3 (>= 3.10), uv. Lint tools are pinned below and run
@@ -24,6 +25,7 @@ set -euo pipefail
 
 RUFF_VERSION="0.17.0"            # keep in step with ruff.toml
 SHELLCHECK_PY_VERSION="0.11.0.1" # PyPI wheel of ShellCheck 0.11.0
+ACTIONLINT_PY_VERSION="1.7.12.25" # PyPI wheel of actionlint 1.7.12
 PROJECT_TYPES=(python bash generic ansible docker terraform)
 
 PYTHON="${PYTHON:-python3}"
@@ -61,6 +63,7 @@ require() { # require <command>: fail early with a clear message if a prerequisi
 
 ruff() { uvx --quiet "ruff@${RUFF_VERSION}" "$@"; }
 shellcheck() { uvx --quiet --from "shellcheck-py==${SHELLCHECK_PY_VERSION}" shellcheck "$@"; }
+actionlint() { uvx --quiet --from "actionlint-py==${ACTIONLINT_PY_VERSION}" actionlint "$@"; }
 
 python_floor() {
     "$PYTHON" -c 'import sys; v = sys.version_info; print(f"Python {v.major}.{v.minor}.{v.micro}"); sys.exit(0 if v >= (3, 10) else 1)'
@@ -125,6 +128,7 @@ step "python >= 3.10"     python_floor
 step "ruff check"         ruff check --no-cache .
 step "ruff format"        ruff format --no-cache --check .
 step "shellcheck"         shellcheck scripts/*.sh
+step "actionlint"         actionlint
 step "compile"            compile_all
 step "guard-hook tests"   guard_hook_tests
 step "integration"        integration
