@@ -175,7 +175,7 @@ uv_available()    # → bool: is uv in PATH?
 ### Git helpers
 
 ```python
-git_identity_configured() # → bool: are user.name and user.email set?
+git_identity_configured(cwd=None) # → bool: can git resolve author + committer identity? (git var; env vars + all config scopes, as git commit does)
 git_init(path)            # runs git init if .git doesn't exist
 git_clone(url, dest)      # clones an existing repo into dest; inherits parent
                            # stdio (no output capture) so SSH/HTTPS auth prompts
@@ -770,6 +770,7 @@ export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 | `Project directory already exists` | Folder exists from previous run | Use `--force` to add missing files |
 | `git commit failed` | git identity not configured | `git config --global user.name/email` |
 | `[WARN] git identity not configured` | test_workspace warning | Configure git identity (non-fatal) |
+| `[WARN] Git identity not configured — skipping the initial commit` | `--initial-commit` with no resolvable identity | Configure git identity (config or `GIT_AUTHOR_*`/`GIT_COMMITTER_*`), then commit by hand |
 | Scripts can't find `lib/workspace.py` | Running from wrong directory | `cd` to the repo root first |
 | `[FAIL] Tool: uv` | uv not installed | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | `uv venv failed` | uv installed but not in PATH for this shell | `source ~/.local/bin/env` or restart shell |
