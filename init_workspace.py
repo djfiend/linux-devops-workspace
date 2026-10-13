@@ -21,23 +21,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from lib.workspace import (
+    AGENT_REDIRECT_FILES,
+    TOOLKIT_FILES,
     copy_if_newer,
     ensure_dir,
     ensure_file,
-    error,
+    git_available,
     header,
     info,
     resolve_workspace_path,
     sync_file,
-    warn,
-    git_available,
     uv_available,
-    AGENT_REDIRECT_FILES,
-    TOOLKIT_FILES,
+    warn,
 )
 
 
-def sync_toolkit_files(repo_root: Path, devops_root: Path, dry_run: bool = False) -> None:
+def sync_toolkit_files(
+    repo_root: Path, devops_root: Path, dry_run: bool = False
+) -> None:
     """Copy toolkit scripts from the repo to devops_root, updating stale copies."""
     for rel in TOOLKIT_FILES:
         src = repo_root / rel
@@ -105,9 +106,10 @@ def get_workspace_dirs(base: Path) -> list[Path]:
 
 
 TEMPLATE_FILES: dict[str, list[tuple[str, str]]] = {
-
     "project-python": [
-        (".gitignore", """\
+        (
+            ".gitignore",
+            """\
 # OS
 .DS_Store
 Thumbs.db
@@ -136,8 +138,11 @@ htmlcov/
 
 # Logs
 *.log
-"""),
-        (".vscode/settings.json", """\
+""",
+        ),
+        (
+            ".vscode/settings.json",
+            """\
 {
     // Tell VS Code to use the project-local .venv interpreter.
     "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
@@ -147,8 +152,11 @@ htmlcov/
         "editor.defaultFormatter": "ms-python.python"
     }
 }
-"""),
-        ("README.md", """\
+""",
+        ),
+        (
+            "README.md",
+            """\
 # <project-name>
 
 ## Purpose
@@ -167,8 +175,11 @@ How to run it.
 
 ## Notes
 Gotchas, assumptions, caveats.
-"""),
-        ("AGENTS.md", """\
+""",
+        ),
+        (
+            "AGENTS.md",
+            """\
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
@@ -199,8 +210,11 @@ uv pip install -e .
 
 - Keep changes minimal and scoped to the request.
 - Update tests in `tests/` alongside code changes.
-"""),
-        ("pyproject.toml", """\
+""",
+        ),
+        (
+            "pyproject.toml",
+            """\
 [project]
 name = "<project-name>"
 version = "0.1.0"
@@ -222,20 +236,25 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-"""),
+""",
+        ),
         ("src/__init__.py", ""),
         ("tests/__init__.py", ""),
-        ("tests/test_placeholder.py", """\
+        (
+            "tests/test_placeholder.py",
+            """\
 \"\"\"Placeholder test — replace with real tests.\"\"\"
 
 
 def test_placeholder():
     assert True
-"""),
+""",
+        ),
     ],
-
     "project-bash": [
-        (".gitignore", """\
+        (
+            ".gitignore",
+            """\
 # OS
 .DS_Store
 Thumbs.db
@@ -251,8 +270,11 @@ Thumbs.db
 tmp/
 out/
 *.tmp
-"""),
-        ("README.md", """\
+""",
+        ),
+        (
+            "README.md",
+            """\
 # <project-name>
 
 ## Purpose
@@ -266,8 +288,11 @@ bash scripts/main.sh
 
 ## Notes
 Gotchas, assumptions, caveats.
-"""),
-        ("AGENTS.md", """\
+""",
+        ),
+        (
+            "AGENTS.md",
+            """\
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
@@ -288,8 +313,11 @@ maintained in one place.
 ## Notes for agents
 
 - Keep changes minimal and scoped to the request.
-"""),
-        ("scripts/main.sh", """\
+""",
+        ),
+        (
+            "scripts/main.sh",
+            """\
 #!/usr/bin/env bash
 # main.sh — entry point
 # ---------------------------------------------------------------------------
@@ -299,8 +327,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
 echo "Project root: $PROJECT_ROOT"
-"""),
-        ("scripts/lib.sh", """\
+""",
+        ),
+        (
+            "scripts/lib.sh",
+            """\
 #!/usr/bin/env bash
 # lib.sh — shared functions
 # ---------------------------------------------------------------------------
@@ -309,11 +340,13 @@ log_info()  { echo "[INFO]  $*"; }
 log_ok()    { echo "[OK]    $*"; }
 log_warn()  { echo "[WARN]  $*" >&2; }
 log_error() { echo "[ERROR] $*" >&2; }
-"""),
+""",
+        ),
     ],
-
     "project-generic": [
-        (".gitignore", """\
+        (
+            ".gitignore",
+            """\
 # OS
 .DS_Store
 Thumbs.db
@@ -328,8 +361,11 @@ Thumbs.db
 # Temp
 tmp/
 out/
-"""),
-        ("README.md", """\
+""",
+        ),
+        (
+            "README.md",
+            """\
 # <project-name>
 
 ## Purpose
@@ -340,8 +376,11 @@ How to run it.
 
 ## Notes
 Gotchas, assumptions, caveats.
-"""),
-        ("AGENTS.md", """\
+""",
+        ),
+        (
+            "AGENTS.md",
+            """\
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
@@ -354,11 +393,13 @@ maintained in one place.
 
 - Keep changes minimal and scoped to the request.
 - Update README.md if usage changes.
-"""),
+""",
+        ),
     ],
-
     "project-ansible": [
-        (".gitignore", """\
+        (
+            ".gitignore",
+            """\
 # OS
 .DS_Store
 Thumbs.db
@@ -374,8 +415,11 @@ vault_pass.txt
 
 # Logs
 *.log
-"""),
-        ("README.md", """\
+""",
+        ),
+        (
+            "README.md",
+            """\
 # <project-name>
 
 ## Purpose
@@ -408,8 +452,11 @@ ansible-vault edit   group_vars/all/vault.yml
 
 ## Notes
 Gotchas, assumptions, caveats.
-"""),
-        ("ansible.cfg", """\
+""",
+        ),
+        (
+            "ansible.cfg",
+            """\
 [defaults]
 inventory          = inventory/hosts.yml
 roles_path         = roles
@@ -421,34 +468,49 @@ stdout_callback    = yaml
 [privilege_escalation]
 become       = True
 become_method = sudo
-"""),
-        ("requirements.yml", """\
+""",
+        ),
+        (
+            "requirements.yml",
+            """\
 ---
 roles: []
 
 collections:
   - name: ansible.posix
   - name: community.general
-"""),
-        ("inventory/hosts.yml", """\
+""",
+        ),
+        (
+            "inventory/hosts.yml",
+            """\
 ---
 all:
   children:
     ungrouped:
       hosts: {}
-"""),
-        ("group_vars/all.yml", """\
+""",
+        ),
+        (
+            "group_vars/all.yml",
+            """\
 ---
 # Variables applied to all hosts
-"""),
-        ("playbooks/site.yml", """\
+""",
+        ),
+        (
+            "playbooks/site.yml",
+            """\
 ---
 - name: All hosts baseline
   hosts: all
   gather_facts: true
   roles: []
-"""),
-        ("AGENTS.md", """\
+""",
+        ),
+        (
+            "AGENTS.md",
+            """\
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
@@ -471,11 +533,13 @@ maintained in one place.
 ## Notes for agents
 
 - Never commit `.vault_pass` or decrypted secrets.
-"""),
+""",
+        ),
     ],
-
     "project-docker": [
-        (".gitignore", """\
+        (
+            ".gitignore",
+            """\
 # OS
 .DS_Store
 Thumbs.db
@@ -494,8 +558,11 @@ Thumbs.db
 # Build artifacts
 dist/
 build/
-"""),
-        (".dockerignore", """\
+""",
+        ),
+        (
+            ".dockerignore",
+            """\
 .git
 .gitignore
 docs/
@@ -507,8 +574,11 @@ tests/
 __pycache__/
 .venv/
 *.pyc
-"""),
-        ("README.md", """\
+""",
+        ),
+        (
+            "README.md",
+            """\
 # <project-name>
 
 ## Purpose
@@ -535,8 +605,11 @@ cp .env.example .env
 
 ## Notes
 Gotchas, assumptions, caveats.
-"""),
-        ("Dockerfile", """\
+""",
+        ),
+        (
+            "Dockerfile",
+            """\
 # syntax=docker/dockerfile:1
 FROM python:3.12-slim AS builder
 WORKDIR /app
@@ -549,8 +622,11 @@ COPY --from=builder /install /usr/local
 COPY src/ ./src/
 ENV PYTHONUNBUFFERED=1
 CMD ["python3", "src/main.py"]
-"""),
-        ("docker-compose.yml", """\
+""",
+        ),
+        (
+            "docker-compose.yml",
+            """\
 ---
 services:
   app:
@@ -566,15 +642,21 @@ services:
       - "8080:8080"
     volumes:
       - ./config:/app/config:ro
-"""),
-        (".env.example", """\
+""",
+        ),
+        (
+            ".env.example",
+            """\
 # Copy to .env and fill in real values
 # NEVER commit .env to version control
 
 APP_ENV=development
 APP_PORT=8080
-"""),
-        ("src/main.py", """\
+""",
+        ),
+        (
+            "src/main.py",
+            """\
 \"\"\"Application entry point.\"\"\"
 
 
@@ -584,11 +666,17 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-"""),
-        ("requirements.txt", """\
+""",
+        ),
+        (
+            "requirements.txt",
+            """\
 # Add project dependencies here
-"""),
-        ("AGENTS.md", """\
+""",
+        ),
+        (
+            "AGENTS.md",
+            """\
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
@@ -611,11 +699,13 @@ maintained in one place.
 ## Notes for agents
 
 - Never commit `.env`.
-"""),
+""",
+        ),
     ],
-
     "project-terraform": [
-        (".gitignore", """\
+        (
+            ".gitignore",
+            """\
 # Terraform state — never commit
 *.tfstate
 *.tfstate.*
@@ -644,8 +734,11 @@ Thumbs.db
 # Editors
 .vscode/
 .idea/
-"""),
-        ("README.md", """\
+""",
+        ),
+        (
+            "README.md",
+            """\
 # <project-name>
 
 ## Purpose
@@ -664,8 +757,11 @@ terraform apply -var-file=environments/dev/terraform.tfvars
 
 ## Notes
 Gotchas, assumptions, caveats.
-"""),
-        ("main.tf", """\
+""",
+        ),
+        (
+            "main.tf",
+            """\
 terraform {
   required_version = ">= 1.6"
 
@@ -676,8 +772,11 @@ terraform {
     # }
   }
 }
-"""),
-        ("variables.tf", """\
+""",
+        ),
+        (
+            "variables.tf",
+            """\
 variable "environment" {
   description = "Deployment environment (dev, staging, prod)"
   type        = string
@@ -692,18 +791,36 @@ variable "project_name" {
   type        = string
   default     = "<project-name>"
 }
-"""),
-        ("outputs.tf", """\
+""",
+        ),
+        (
+            "outputs.tf",
+            """\
 # output "example" {
 #   description = "Example output"
 #   value       = ""
 # }
-"""),
-        ("environments/dev/terraform.tfvars", 'environment  = "dev"\nproject_name = "<project-name>"\n'),
-        ("environments/staging/terraform.tfvars", 'environment  = "staging"\nproject_name = "<project-name>"\n'),
-        ("environments/prod/terraform.tfvars", 'environment  = "prod"\nproject_name = "<project-name>"\n'),
-        ("environments/dev/terraform.tfvars.example", '# Copy to terraform.tfvars\nenvironment  = "dev"\nproject_name = "<project-name>"\n'),
-        ("AGENTS.md", """\
+""",
+        ),
+        (
+            "environments/dev/terraform.tfvars",
+            'environment  = "dev"\nproject_name = "<project-name>"\n',
+        ),
+        (
+            "environments/staging/terraform.tfvars",
+            'environment  = "staging"\nproject_name = "<project-name>"\n',
+        ),
+        (
+            "environments/prod/terraform.tfvars",
+            'environment  = "prod"\nproject_name = "<project-name>"\n',
+        ),
+        (
+            "environments/dev/terraform.tfvars.example",
+            '# Copy to terraform.tfvars\nenvironment  = "dev"\nproject_name = "<project-name>"\n',
+        ),
+        (
+            "AGENTS.md",
+            """\
 # AGENTS.md
 
 Agent-facing instructions for **<project-name>**. This is the canonical source of
@@ -727,7 +844,8 @@ maintained in one place.
 ## Notes for agents
 
 - Always run `terraform plan` before `apply` and share the diff.
-"""),
+""",
+        ),
     ],
 }
 
@@ -804,10 +922,16 @@ def parse_args() -> argparse.Namespace:
         epilog="Examples:\n  python3 init_workspace.py\n  python3 init_workspace.py --dry-run",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--workspace", metavar="PATH",
-                        help="Override workspace root (default: ~/devops/dev)")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="Show what would be created without making any changes")
+    parser.add_argument(
+        "--workspace",
+        metavar="PATH",
+        help="Override workspace root (default: ~/devops/dev)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be created without making any changes",
+    )
     return parser.parse_args()
 
 
@@ -855,9 +979,12 @@ def main() -> int:
     if uv_available():
         info("  [OK]  uv found in PATH")
     else:
-        warn("uv not found in PATH. Install uv: curl -LsSf https://astral.sh/uv/install.sh | sh")
+        warn(
+            "uv not found in PATH. Install uv: curl -LsSf https://astral.sh/uv/install.sh | sh"
+        )
 
     import sys as _sys
+
     info(f"  [OK]  Python {_sys.version.split()[0]}")
 
     header("Done")

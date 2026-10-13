@@ -27,13 +27,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from lib.workspace import (
+    AGENT_REDIRECT_FILES,
+    VALID_TYPES,
     copy_template,
     ensure_dir,
     ensure_file,
     error,
     get_template_path,
     git_available,
-    uv_available,
     git_clone,
     git_init,
     git_initial_commit,
@@ -43,8 +44,7 @@ from lib.workspace import (
     ok,
     resolve_workspace_path,
     skip,
-    AGENT_REDIRECT_FILES,
-    VALID_TYPES,
+    uv_available,
     warn,
 )
 
@@ -96,35 +96,72 @@ def parse_args() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=f"Project types: {', '.join(VALID_TYPES)}",
     )
-    parser.add_argument("--name", "-n", metavar="NAME",
-                        help="Project name (kebab-case recommended). "
-                             "Required unless --clone is given, in which case it defaults "
-                             "to the repo name from the URL.")
-    parser.add_argument("--type", "-t", choices=VALID_TYPES, default="generic",
-                        metavar="TYPE", help=f"Template type. One of: {', '.join(VALID_TYPES)}")
-    parser.add_argument("--clone", metavar="URL",
-                        help="Clone an existing repo into projects/<name> instead of "
-                             "scaffolding from a template. --type/--initial-commit/--remote "
-                             "are ignored in this mode.")
+    parser.add_argument(
+        "--name",
+        "-n",
+        metavar="NAME",
+        help="Project name (kebab-case recommended). "
+        "Required unless --clone is given, in which case it defaults "
+        "to the repo name from the URL.",
+    )
+    parser.add_argument(
+        "--type",
+        "-t",
+        choices=VALID_TYPES,
+        default="generic",
+        metavar="TYPE",
+        help=f"Template type. One of: {', '.join(VALID_TYPES)}",
+    )
+    parser.add_argument(
+        "--clone",
+        metavar="URL",
+        help="Clone an existing repo into projects/<name> instead of "
+        "scaffolding from a template. --type/--initial-commit/--remote "
+        "are ignored in this mode.",
+    )
     parser.add_argument("--workspace", metavar="PATH", help="Override workspace root")
     parser.add_argument("--no-git", action="store_true", help="Skip all Git operations")
-    parser.add_argument("--no-uv", action="store_true",
-                        help="Skip uv venv creation for Python projects")
+    parser.add_argument(
+        "--no-uv", action="store_true", help="Skip uv venv creation for Python projects"
+    )
     parser.add_argument("--remote", metavar="URL", help="Set the Git remote origin URL")
-    parser.add_argument("--initial-commit", action="store_true",
-                        help="Stage all files and create initial commit")
-    parser.add_argument("--force", action="store_true",
-                        help="Allow running on existing directory (adds missing files only)")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="Show what would happen without making changes")
+    parser.add_argument(
+        "--initial-commit",
+        action="store_true",
+        help="Stage all files and create initial commit",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Allow running on existing directory (adds missing files only)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would happen without making changes",
+    )
     return parser.parse_args()
 
 
 def _replace_placeholders(project_dir: Path, name: str) -> None:
     text_extensions = {
-        ".md", ".txt", ".yml", ".yaml", ".toml", ".cfg", ".ini",
-        ".tf", ".sh", ".py", ".json", ".env", ".example", ".gitignore",
-        ".dockerignore", "Dockerfile", ".clinerules",
+        ".md",
+        ".txt",
+        ".yml",
+        ".yaml",
+        ".toml",
+        ".cfg",
+        ".ini",
+        ".tf",
+        ".sh",
+        ".py",
+        ".json",
+        ".env",
+        ".example",
+        ".gitignore",
+        ".dockerignore",
+        "Dockerfile",
+        ".clinerules",
     }
     for path in project_dir.rglob("*"):
         if ".git" in path.parts or not path.is_file():
@@ -134,7 +171,9 @@ def _replace_placeholders(project_dir: Path, name: str) -> None:
         try:
             content = path.read_text(encoding="utf-8")
             if "<project-name>" in content:
-                path.write_text(content.replace("<project-name>", name), encoding="utf-8")
+                path.write_text(
+                    content.replace("<project-name>", name), encoding="utf-8"
+                )
         except (UnicodeDecodeError, PermissionError):
             pass
 
@@ -146,7 +185,7 @@ def _name_from_clone_url(url: str) -> str:
 def main() -> int:
     args = parse_args()
     workspace = resolve_workspace_path(args.workspace)
-    projects  = workspace / "projects"
+    projects = workspace / "projects"
 
     if args.clone:
         name = args.name or _name_from_clone_url(args.clone)
@@ -172,9 +211,11 @@ def main() -> int:
 
         header("Cloning repository")
         ensure_dir(projects, dry_run=args.dry_run)
-        if not git_clone(args.clone, project_dir, dry_run=args.dry_run):
-            if not args.dry_run:
-                return 1
+        if (
+            not git_clone(args.clone, project_dir, dry_run=args.dry_run)
+            and not args.dry_run
+        ):
+            return 1
 
         header("Done")
         info(f"  Project ready: {project_dir}")
@@ -198,7 +239,9 @@ def main() -> int:
     validate_name(args.name)
 
     if project_dir.exists() and not args.force:
-        error(f"Project directory already exists: {project_dir}\n  Use --force to add missing files.")
+        error(
+            f"Project directory already exists: {project_dir}\n  Use --force to add missing files."
+        )
         return 1
 
     header("Creating project structure")
@@ -219,8 +262,10 @@ def main() -> int:
         if not args.dry_run:
             content = readme_path.read_text(encoding="utf-8")
             if "<project-name>" in content:
-                readme_path.write_text(content.replace("<project-name>", args.name), encoding="utf-8")
-                info(f"  Updated: README.md")
+                readme_path.write_text(
+                    content.replace("<project-name>", args.name), encoding="utf-8"
+                )
+                info("  Updated: README.md")
             else:
                 skip("  Exists:  README.md")
     else:
@@ -231,12 +276,16 @@ def main() -> int:
         if not args.dry_run:
             content = agents_path.read_text(encoding="utf-8")
             if "<project-name>" in content:
-                agents_path.write_text(content.replace("<project-name>", args.name), encoding="utf-8")
-                info(f"  Updated: AGENTS.md")
+                agents_path.write_text(
+                    content.replace("<project-name>", args.name), encoding="utf-8"
+                )
+                info("  Updated: AGENTS.md")
             else:
                 skip("  Exists:  AGENTS.md")
     else:
-        ensure_file(agents_path, get_agents_doc(args.type, args.name), dry_run=args.dry_run)
+        ensure_file(
+            agents_path, get_agents_doc(args.type, args.name), dry_run=args.dry_run
+        )
 
     for rel_path, content in AGENT_REDIRECT_FILES:
         ensure_file(project_dir / rel_path, content, dry_run=args.dry_run)
@@ -272,6 +321,7 @@ def main() -> int:
             info("  DryRun:  uv pip install -e .")
         else:
             import subprocess as _sp
+
             info("  Running: uv venv")
             r = _sp.run(["uv", "venv"], cwd=project_dir, capture_output=True, text=True)
             if r.returncode != 0:
@@ -281,7 +331,9 @@ def main() -> int:
                 info("  Running: uv pip install -e .")
                 r2 = _sp.run(
                     ["uv", "pip", "install", "-e", "."],
-                    cwd=project_dir, capture_output=True, text=True
+                    cwd=project_dir,
+                    capture_output=True,
+                    text=True,
                 )
                 if r2.returncode != 0:
                     warn(f"uv pip install failed: {r2.stderr.strip()}")

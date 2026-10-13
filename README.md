@@ -38,7 +38,7 @@ devops/dev/
 ### Prerequisites
 
 - Linux (any modern distro)
-- Python 3.9+  (`python3 --version`)
+- Python 3.10+  (`python3 --version`)
 - Git  (`git --version`)
 
 ### Step 1 — Place the DevOps folder
@@ -197,11 +197,26 @@ export DEVOPS_WORKSPACE=/path/to/your/workspace/dev
 
 ---
 
+## Developing the toolkit
+
+Changes to this repo pass one gate before merge — the same script locally and in CI:
+
+```bash
+scripts/check.sh                          # lint, format, shellcheck, actionlint, compile, hook tests, integration
+PYTHON=python3.14 scripts/check.sh        # same, under another interpreter
+```
+
+It needs `uv` (the lint tools are pinned and run through `uvx`). The integration step
+bootstraps a throwaway workspace in a temp `HOME`, so your real `~/devops` is never touched.
+Details: [AGENTS.md § Commands](AGENTS.md).
+
+---
+
 ## Design goals
 
 - **Deterministic** — same inputs always produce the same workspace
 - **Idempotent** — safe to re-run; never overwrites existing files
-- **Portable** — works on any Linux machine with Python 3.9+
+- **Portable** — works on any Linux machine with Python 3.10+
 - **Zero dependencies** — stdlib only, no pip installs required
 - **Self-updating** — `init_workspace.py` deploys and refreshes toolkit scripts to `~/devops/` on every run; `test_workspace.py` flags missing or undeployed scripts
 

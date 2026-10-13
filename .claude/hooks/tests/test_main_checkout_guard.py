@@ -4,6 +4,7 @@
 Run:  python3 -m unittest discover -s .claude/hooks/tests -v
 Builds throwaway repos in a temp dir; never touches this repository.
 """
+
 import json
 import os
 import subprocess
@@ -25,20 +26,43 @@ class GuardTest(unittest.TestCase):
         self.repo = Path(self.tmp.name, "repo").resolve()
         self.repo.mkdir()
         sh("git", "init", "-q", "-b", "main", cwd=self.repo)
-        sh("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
-           "--allow-empty", "-m", "init", cwd=self.repo)
+        sh(
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+            cwd=self.repo,
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def run_hook(self, file_path, project=None, env_extra=None, raw=None):
-        env = {k: v for k, v in os.environ.items()
-               if k not in ("REPO_ALLOW_MAIN_EDIT", "LIBRARY_ALLOW_MAIN_EDIT")}
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("REPO_ALLOW_MAIN_EDIT", "LIBRARY_ALLOW_MAIN_EDIT")
+        }
         env["CLAUDE_PROJECT_DIR"] = str(project or self.repo)
         env.update(env_extra or {})
-        stdin = raw if raw is not None else json.dumps({"tool_input": {"file_path": str(file_path)}})
-        r = subprocess.run([sys.executable, str(HOOK)], input=stdin, text=True,
-                           capture_output=True, env=env)
+        stdin = (
+            raw
+            if raw is not None
+            else json.dumps({"tool_input": {"file_path": str(file_path)}})
+        )
+        r = subprocess.run(
+            [sys.executable, str(HOOK)],
+            input=stdin,
+            text=True,
+            capture_output=True,
+            env=env,
+        )
         return r.returncode, r.stderr
 
     def write_cfg(self, *allow):
@@ -72,7 +96,9 @@ class GuardTest(unittest.TestCase):
     def test_override_env(self):
         for var in ("REPO_ALLOW_MAIN_EDIT", "LIBRARY_ALLOW_MAIN_EDIT"):
             with self.subTest(var=var):
-                self.assertEqual(self.run_hook(self.repo / "f", env_extra={var: "1"})[0], 0)
+                self.assertEqual(
+                    self.run_hook(self.repo / "f", env_extra={var: "1"})[0], 0
+                )
 
     def test_fails_open_on_bad_input(self):
         self.assertEqual(self.run_hook("", raw="not json")[0], 0)
@@ -90,8 +116,12 @@ class GuardTest(unittest.TestCase):
 
     def test_allow_directory_prefix(self):
         self.write_cfg("claude-outputs/")
-        self.assertEqual(self.run_hook(self.repo / "claude-outputs" / "a" / "b.md")[0], 0)
-        self.assertEqual(self.run_hook(self.repo / "x" / "claude-outputs" / "b.md")[0], 2)
+        self.assertEqual(
+            self.run_hook(self.repo / "claude-outputs" / "a" / "b.md")[0], 0
+        )
+        self.assertEqual(
+            self.run_hook(self.repo / "x" / "claude-outputs" / "b.md")[0], 2
+        )
 
     def test_allow_path_glob(self):
         self.write_cfg("docs/*.md")
@@ -100,7 +130,12 @@ class GuardTest(unittest.TestCase):
 
     def test_library_equivalent_config(self):
         self.write_cfg("INDEX.md", "GOVERNANCE.md", "README.md", "claude-outputs/")
-        for ok in ("INDEX.md", "GOVERNANCE.md", "plans/README.md", "claude-outputs/q.md"):
+        for ok in (
+            "INDEX.md",
+            "GOVERNANCE.md",
+            "plans/README.md",
+            "claude-outputs/q.md",
+        ):
             with self.subTest(path=ok):
                 self.assertEqual(self.run_hook(self.repo / ok)[0], 0)
         self.assertEqual(self.run_hook(self.repo / "AGENTS.md")[0], 2)
