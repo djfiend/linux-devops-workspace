@@ -396,6 +396,10 @@ the project root for full instructions before making changes.
 
 VALID_TYPES = ("python", "bash", "generic", "ansible", "docker", "terraform")
 
+# Oldest Python the toolkit supports. Also in ruff.toml (target-version), scripts/check.sh
+# and the CI matrix — change them together.
+MIN_PYTHON = (3, 10)
+
 # Toolkit scripts deployed from the repo into the devops root by init_workspace.py.
 # test_workspace.py uses this same list to verify they are present.
 TOOLKIT_FILES = (

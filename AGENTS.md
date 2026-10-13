@@ -17,20 +17,26 @@ Each entry-point script documents its own usage in its module docstring — read
 
 All scripts accept `--workspace PATH` to target a non-default workspace location. There is no build step.
 
-**Gate (contract C5):** `scripts/check.sh` — the one command that must exit 0 before handoff, declared as `wt.gate` in [`.wtconfig`](.wtconfig). **Not yet present: it lands in adoption phase 3.** Until it does, say so in the handoff (`not-verified: gate not yet implemented`) and list under `verified:` exactly what you ran.
+**Gate (contract C5):** `scripts/check.sh` — the one command that must exit 0 before handoff, declared as `wt.gate` in [`.wtconfig`](.wtconfig). CI (`.github/workflows/check.yml`) runs the same script on Python 3.10 and 3.14. It runs every step and prints a summary:
 
-Other checks that exist today:
+- `ruff check` and `ruff format --check` (settings in `ruff.toml`; ruff version pinned in `check.sh`)
+- `shellcheck` on `scripts/*.sh`, `actionlint` on the workflows
+- compile every `.py` under the running Python
+- the main-checkout guard hook tests (`python3 -m unittest discover -s .claude/hooks/tests -v`; temp repos only)
+- integration: `init_workspace.py` → `new_project.py` for every type → `test_workspace.py`, in a throwaway `HOME`
 
-- `python3 -m unittest discover -s .claude/hooks/tests -v` — tests for the main-checkout guard hook (temp repos only, no network)
-- `python3 test_workspace.py` — validates a *workspace* this toolkit created, not this repo's code
+Run it under a specific interpreter with `PYTHON=python3.14 scripts/check.sh`. Lint tools run through `uvx`; the first run downloads them, later runs need no network.
+
+`test_workspace.py` on its own validates a *workspace* this toolkit created, not this repo's code.
 
 **Worktrees:** `wt` (`wt new`, `wt status`, `wt rm`) is not packaged yet (adoption phase 4). Until then, run the library copy from this repo's root: `~/devops/dev/libraries/library/scripts/wt.sh <command>`.
 
 ## Conventions
 
 - **Commits:** `type(scope): description` — lowercase, present tense, no trailing period. Types (Conventional Commits): `feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `chore`, `build`. Agent commits carry a `Co-Authored-By:` trailer naming the agent.
+- **Formatting:** ruff (`uvx ruff@<version> format .`, version from `scripts/check.sh`). The one-time reformat commit is listed in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
 - **Staging:** stage by explicit path. Never `git add -A` / `git add .`. Never touch changes you did not make.
-- **Toolkit code:** Python 3.9+, stdlib only (see Prerequisites); filesystem helpers stay idempotent (see Architecture).
+- **Toolkit code:** Python 3.10+, stdlib only (see Prerequisites); filesystem helpers stay idempotent (see Architecture).
 - **Facts:** hostnames, versions and commands you write into this repo are verified, or marked unverified — never invented.
 - **Secrets:** none in the repo, even in examples. Per-user agent settings (`.claude/settings.local.json`) are git-ignored.
 
@@ -96,9 +102,9 @@ Then run `init_workspace.py` to seed the new template and `test_workspace.py` to
 
 ## Prerequisites
 
-- Python 3.9+ (stdlib only — no pip installs needed to run these scripts)
+- Python 3.10+ (stdlib only — no pip installs needed to run these scripts)
 - Git
-- `uv` — used for Python project venvs: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- `uv` — used for Python project venvs and to run the gate's pinned lint tools: `curl -LsSf https://astral.sh/uv/install.sh | sh`
 
 ## Docs live here, not in the personal library
 
@@ -110,7 +116,7 @@ full copy in `library/` — edit this file only.
 
 ## When you finish
 
-1. Run the gate (`scripts/check.sh`; until phase 3, see Commands) and fix what it reports.
+1. Run the gate (`scripts/check.sh`) and fix what it reports. Quote its summary line under `verified:`.
 2. Commit everything — no uncommitted work in the worktree.
 3. End the final commit body of the topic branch with the handoff block:
 

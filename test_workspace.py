@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from init_workspace import ROOT_README
 from lib.workspace import (
+    MIN_PYTHON,
     TOOLKIT_FILES,
     VALID_TYPES,
     _c,
@@ -294,17 +295,14 @@ def check_tools(suite: TestSuite) -> None:
 
 
 def check_python_version(suite: TestSuite) -> None:
-    major, minor = sys.version_info[:2]
-    version_str = f"{major}.{minor}.{sys.version_info[2]}"
-    if major >= 3 and minor >= 9:
+    version_str = "{}.{}.{}".format(*sys.version_info[:3])
+    if sys.version_info >= MIN_PYTHON:
         suite.ok(f"Python version: {version_str}")
-    elif major >= 3 and minor >= 8:
-        suite.warn(
-            f"Python version: {version_str}",
-            "Python 3.8 is EOL. Upgrade to 3.9+ recommended.",
-        )
     else:
-        suite.fail(f"Python version: {version_str}", "Python 3.9 or newer required.")
+        suite.fail(
+            f"Python version: {version_str}",
+            "Python {}.{} or newer required.".format(*MIN_PYTHON),
+        )
 
 
 def parse_args() -> argparse.Namespace:

@@ -1,8 +1,8 @@
 # DevOps Workspace Bootstrap — Technical Reference
 
-**Version:** 3.3 (Agent Instructions Edition)  
+**Version:** 3.4 (Agent Instructions Edition)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
-**Requirements:** Python 3.9+, Git, uv, Linux
+**Requirements:** Python 3.10+, Git, uv, Linux
 
 ---
 
@@ -16,7 +16,7 @@ This toolkit creates and maintains a portable, standardized DevOps development w
 | --- | --- |
 | Idempotent | Every operation checks before acting — never overwrites |
 | Zero runtime dependencies | Python stdlib only for the toolkit itself — no `pip install` required to run the scripts |
-| Portable | Clone the repo and run — works on any Linux box with Python 3.9+ and uv |
+| Portable | Clone the repo and run — works on any Linux box with Python 3.10+ and uv |
 | Deterministic | Same inputs always produce the same workspace |
 | Modern Python | Python projects use `pyproject.toml` + `uv` — no `requirements.txt`, no manual venv creation |
 
@@ -399,7 +399,7 @@ Read-only workspace validator. Makes no changes.
 - All template seed files (`.gitignore`, `README.md`, `pyproject.toml` for Python, type-specific files) plus the agent instruction files from `AGENT_FILES` (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.gemini/settings.json`, `.clinerules`) for every template type
 - Git availability and identity configuration
 - External tools: `git` (required), `python3` (required), `uv` (required), `code` (optional)
-- Python version (warns below 3.9, fails below 3.8)
+- Python version (fails below 3.10)
 
 ### Output
 
@@ -833,6 +833,10 @@ rm requirements.txt
 ```
 
 ---
+
+Workspace model v3.4 — the toolkit's minimum Python is 3.10 (3.9 reached end of
+life in October 2025); `test_workspace.py` fails below it. The repo gains its gate,
+`scripts/check.sh`, also run in CI. No change to the workspace layout or templates.
 
 Workspace model v3.3 — Gemini CLI is pointed at `AGENTS.md` with
 `.gemini/settings.json` (`context.fileName`) instead of a `GEMINI.md` redirect stub.
