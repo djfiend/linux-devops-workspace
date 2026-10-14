@@ -123,6 +123,54 @@ run wt "$R" rm add/bo;               rc_is "rm merged branch with no worktree by
 run wt "$R" rm nosuchslug;           rc_not0 "rm of a bare slug with no worktree errors"
 
 # ---------------------------------------------------------------------------------------------
+section "rm: locked worktrees and worktrees registered under another environment's path"
+# Locked, same environment.
+R=$T/r-rmlock; mkrepo "$R"
+wt "$R" new add/lk >/dev/null 2>&1; commit_in "$R/.worktrees/add-lk" l1; merge_noff "$R" add/lk
+git -C "$R" worktree lock --reason "Cowork session S1" "$R/.worktrees/add-lk"
+run wt "$R" status;                  has "locked merged worktree: hint includes --unlock" "MERGED -> wt rm --unlock add/lk"
+run wt "$R" rm add/lk;               rc_not0 "rm refuses a locked worktree without --unlock"
+has "...names the lock reason" "Cowork session S1"; has "...and the exact retry" "wt rm --unlock add/lk"
+check "...worktree kept" [ -d "$R/.worktrees/add-lk" ]
+check "...still locked" bash -c "git -C '$R' worktree list --porcelain | grep -q '^locked'"
+run wt "$R" rm --unlock add/lk;      rc_is "rm --unlock removes a clean locked worktree" 0
+check "...worktree removed" [ ! -d "$R/.worktrees/add-lk" ]
+check "...merged branch removed" bash -c "! git -C '$R' rev-parse -q --verify refs/heads/add/lk >/dev/null"
+run wt "$R" rm --unlock add/none;    rc_not0 "--unlock with no worktree errors"
+run wt "$R" rm --bogus add/lk;       rc_not0 "rm: unknown option errors"
+
+# Registered under another environment's path: the whole repo is reached through a different mount
+# path than the one the worktree was created under (the Cowork VM / host situation).
+R=$T/env-a/repo; mkdir -p "$T/env-a"; mkrepo "$R"
+for b in mv dirty keep; do wt "$R" new "add/$b" >/dev/null 2>&1; commit_in "$R/.worktrees/add-$b" "$b"; done
+merge_noff "$R" add/mv; merge_noff "$R" add/dirty
+git -C "$R" worktree lock --reason "Cowork session S2" "$R/.worktrees/add-mv"
+mv "$T/env-a" "$T/env-b"; R=$T/env-b/repo
+run wt "$R" status;                  rc_is "moved repo: status does not abort" 0
+has "...rows are UNREACHABLE" "UNREACHABLE(missing"
+has "...and found here" "found here at .worktrees/add-mv"
+has "...merged locked row hints rm --unlock" "MERGED -> wt rm --unlock add/mv"
+has "...note explains found-here" "re-links and removes it"
+echo dirt > "$R/.worktrees/add-dirty/dirt"
+run wt "$R" rm add/dirty;            rc_not0 "moved + dirty: rm refuses"; has "...says why" "uncommitted changes"
+check "...registration not re-linked by a refused rm" bash -c "git -C '$R' worktree list --porcelain | grep -q '$T/env-a/repo/.worktrees/add-dirty'"
+run wt "$R" rm add/mv;               rc_not0 "moved + locked: rm without --unlock refuses"
+check "...registration not re-linked" bash -c "git -C '$R' worktree list --porcelain | grep -q '$T/env-a/repo/.worktrees/add-mv'"
+run wt "$R" rm --unlock add/mv;      rc_is "moved + locked: rm --unlock re-links and removes" 0
+has "...reports the re-link" "re-linked worktree registered as $T/env-a/repo/.worktrees/add-mv"
+check "...worktree removed" [ ! -d "$R/.worktrees/add-mv" ]
+check "...registration gone" bash -c "! git -C '$R' worktree list --porcelain | grep -q 'add-mv'"
+check "...merged branch removed" bash -c "! git -C '$R' rev-parse -q --verify refs/heads/add/mv >/dev/null"
+run wt "$R" rm add/keep;             rc_is "moved + unlocked + unmerged: worktree removed" 0
+has "...branch kept (unmerged)" "kept"
+check "...unmerged branch still exists" git -C "$R" rev-parse -q --verify refs/heads/add/keep
+rm "$R/.worktrees/add-dirty/dirt"
+R=$T/env-c/repo; mkdir -p "$T/env-c"; mkrepo "$R"
+wt "$R" new add/far >/dev/null 2>&1; commit_in "$R/.worktrees/add-far" f; merge_noff "$R" add/far
+rm -rf "$R/.worktrees/add-far"
+run wt "$R" status;                  has "missing everywhere: hint says remove where it lives" "MERGED -> remove it from the environment that has its directory"
+
+# ---------------------------------------------------------------------------------------------
 section "argument handling"
 run wt "$T" status;                  rc_not0 "status outside a repo errors"; has "...with a helpful message" "not inside a git repository"
 run wt "$R" status --all "$T";       rc_not0 "--all with a scan-root errors"
@@ -143,7 +191,7 @@ has "git's prunable label is shown" "git: prunable"
 has "branch still shown for the unreachable row" "add/gone"
 has "later worktree rows still reported" "add/after"
 has "parked-branch section still reported" "add/parked"
-has "explanatory note printed" "never 'git worktree prune' it from here"
+has "explanatory note printed" "Never 'git worktree prune' it from here"
 run wt "$R" status --strict;         rc_is "--strict exits 1" 1
 check "status did not prune the registration" [ "$(wtcount "$R")" = "$before" ]
 check "status left no index.lock behind" [ ! -e "$R/.git/index.lock" ]

@@ -12,9 +12,11 @@
 #                                                    repo under that path. --strict exits 1 if anything is flagged.
 #                                                    Read-only: never prunes, locks, or removes anything
 #   wt path <type>/<description>                     print a worktree's path
-#   wt rm <type>/<description | slug>                remove a clean worktree and its merged branch; given a
+#   wt rm [--unlock] <type>/<description | slug>     remove a clean worktree and its merged branch; given a
 #                                                    full <type>/<description> with no worktree, removes
-#                                                    just the merged branch
+#                                                    just the merged branch. --unlock: also remove a
+#                                                    locked worktree, re-linking it first if it is
+#                                                    registered under another environment's path
 #
 # Worktrees live in <repo>/.worktrees/<type>-<description>/ (must be git-ignored).
 # Repo-agnostic: works in any git repo whose main checkout is a normal (non-bare) clone.
@@ -93,9 +95,11 @@ wt — git worktree helper: one worktree per unit of work, inside the repo.
                                                    $WT_SCAN_ROOT (default ~/devops/dev); <scan-root>: every
                                                    repo under that path. --strict exits 1 if anything is flagged
   wt path <type>/<description>                     print a worktree's path
-  wt rm <type>/<description | slug>                remove a clean worktree and its merged branch; given a
+  wt rm [--unlock] <type>/<description | slug>     remove a clean worktree and its merged branch; given a
                                                    full <type>/<description> with no worktree, removes
-                                                   just the merged branch
+                                                   just the merged branch. --unlock: also remove a
+                                                   locked worktree, re-linking it first if it is
+                                                   registered under another environment's path
 
 Worktrees live in <repo>/.worktrees/<type>-<description>/ (must be git-ignored) and use absolute
 paths, so a worktree only resolves from the environment that created it. See agents/README.md.
@@ -146,16 +150,65 @@ cmd_path() {
   echo "$p"
 }
 
+# admin_dir <root> <worktree-path>: the worktree's admin directory in <root>'s .git/worktrees/, found
+# from the id at the end of the worktree's own `.git` file. Works even when that file points at another
+# environment's path (/sessions/<old>/…/.git/worktrees/<id>): only the <id> is used. Empty if unknown.
+admin_dir() {
+  local root=$1 wpath=$2 link id common
+  [[ -f $wpath/.git ]] || return 0
+  link=$(sed -n 's/^gitdir: //p' "$wpath/.git")
+  id=${link##*/}
+  common=$(gitq -C "$root" rev-parse --path-format=absolute --git-common-dir)
+  if [[ -n $id && -d $common/worktrees/$id ]]; then echo "$common/worktrees/$id"; fi
+  return 0
+}
+
 cmd_rm() {
-  local name=${1:?usage: wt rm <type>/<description | slug>}
-  local root path branch base
+  local unlock=0 name="" a
+  for a in "$@"; do
+    case $a in
+      --unlock) unlock=1 ;;
+      -*) die "unknown option: $a" ;;
+      *)  [[ -z $name ]] || die "usage: wt rm [--unlock] <type>/<description | slug>"; name=$a ;;
+    esac
+  done
+  [[ -n $name ]] || die "usage: wt rm [--unlock] <type>/<description | slug>"
+  local root path branch base admin registered reason="" was_locked=0
   root=$(main_root)
   base=$(base_branch "$root")
   path="$root/.worktrees/${name//\//-}"
   if [[ -d $path ]]; then
-    branch=$(gitq -C "$path" branch --show-current)
-    git -C "$root" worktree remove "$path" \
-      || die "worktree not removed (uncommitted changes? commit or discard them yourself — wt never forces)"
+    admin=$(admin_dir "$root" "$path")
+    [[ -n $admin ]] || die "$path is not a registered worktree of $root (no admin entry under .git/worktrees/)"
+    registered=$(sed 's#/\.git$##' "$admin/gitdir")
+    branch=$(sed -n 's#^ref: refs/heads/##p' "$admin/HEAD")
+    # 1. Clean? Asked through the admin entry directly, so it works before any re-link and changes nothing.
+    if [[ -n $(GIT_OPTIONAL_LOCKS=0 git --git-dir="$admin" --work-tree="$path" status --porcelain) ]]; then
+      die "worktree not removed: uncommitted changes in $path — commit or discard them yourself (wt never forces)"
+    fi
+    # 2. Locked? A lock means some session claimed it; removing it is a deliberate, owner-approved step.
+    if [[ -f $admin/locked ]]; then
+      was_locked=1
+      reason=$(cat "$admin/locked")
+      (( unlock )) \
+        || die "worktree is locked${reason:+ (\"$reason\")}. If that session is finished, re-run: wt rm --unlock $name"
+    fi
+    # 3. Registered under another environment's path (e.g. a Cowork VM mount)? Re-link it to the path
+    #    this environment sees. Only reached when the removal will go ahead, so a refused rm never
+    #    re-homes a worktree that is live elsewhere.
+    if [[ $registered != "$path" ]]; then
+      git -C "$root" worktree repair "$path" >&2 \
+        || die "could not re-link $path (registered as $registered) — git worktree repair failed"
+      echo "wt: re-linked worktree registered as $registered to $path" >&2
+    fi
+    if (( was_locked )); then
+      git -C "$root" worktree unlock "$path"
+      echo "wt: unlocked${reason:+ (was: $reason)}" >&2
+    fi
+    if ! git -C "$root" worktree remove "$path"; then
+      if (( was_locked )); then git -C "$root" worktree lock --reason "$reason" "$path" 2>/dev/null || true; fi
+      die "worktree not removed (git refused; lock restored if there was one) — wt never forces"
+    fi
     echo "wt: removed worktree $path" >&2
     if [[ -n $branch ]]; then
       drop_branch "$root" "$base" "$branch" \
@@ -163,6 +216,7 @@ cmd_rm() {
     fi
     return 0
   fi
+  (( ! unlock )) || die "--unlock applies to a worktree, and there is none at $path"
   # No worktree: only a full <type>/<description> can name a branch (a slug is ambiguous).
   [[ $name == */* ]] || die "no worktree at $path — to remove a branch that has none, give its full <type>/<description> name"
   gitq -C "$root" rev-parse --verify -q "refs/heads/$name" >/dev/null \
@@ -181,7 +235,7 @@ report_repo() {
   [[ -z $flag ]] || ISSUES=$((ISSUES + 1))
   printf '%s  [%s]%s\n' "$repo" "$branch" "$flag"
 
-  local line wpath="" wbranch="" whead="" gitnote="" n=0 d ahead ct age mark bad why rev unreach=0
+  local line wpath="" wbranch="" whead="" gitnote="" n=0 d ahead ct age mark bad why rev unreach=0 here hint
   while IFS= read -r line; do
     case $line in
       "worktree "*) wpath=${line#worktree } ;;
@@ -209,15 +263,27 @@ report_repo() {
             elif ! d=$(gitq -C "$wpath" status --porcelain 2>/dev/null | wc -l); then
               why="git-error"
             fi
+            # Registered under another environment's path, but the directory is here under .worktrees/
+            # (same disk, different mount path)? Then `wt rm` can re-link and remove it from here.
+            here=""
+            if [[ -n $why && -d $repo/.worktrees/${wpath##*/} && $repo/.worktrees/${wpath##*/} != "$wpath" ]]; then
+              here=".worktrees/${wpath##*/}"
+            fi
             if [[ -n $why ]]; then
               mark+="  UNREACHABLE($why${gitnote:+; git: $gitnote})"; bad=1; unreach=$((unreach + 1))
+              [[ -z $here ]] || mark+="  found here at $here"
             else
               (( d == 0 )) || { mark+="  DIRTY($d)"; bad=1; }
               [[ -z $gitnote ]] || mark+="  ($gitnote)"
             fi
             (( age < stale )) || { mark+="  STALE(${age}d)"; bad=1; }
             if [[ $ahead == 0 && -n $wbranch ]] && is_merged "$repo" "$base" "$wbranch"; then
-              mark+="  MERGED -> wt rm $wbranch"; bad=1
+              if [[ -n $why && -z $here ]]; then
+                hint="remove it from the environment that has its directory"
+              else
+                hint="wt rm"; [[ $gitnote != *locked* ]] || hint+=" --unlock"; hint+=" $wbranch"
+              fi
+              mark+="  MERGED -> $hint"; bad=1
             fi
             ISSUES=$((ISSUES + bad))
             printf '    worktree %-34s %-38s +%s vs %s%s\n' "${wpath#"$repo"/}" "${wbranch:-(detached)}" "$ahead" "$base" "$mark"
@@ -227,8 +293,9 @@ report_repo() {
     esac
   done < <(gitq -C "$repo" worktree list --porcelain; echo)
   if (( unreach > 0 )); then
-    echo "    note: UNREACHABLE = registered here but not reachable from this environment. Handle it from the" \
-         "environment that created it; never 'git worktree prune' it from here (agents/README.md § Recovery)."
+    echo "    note: UNREACHABLE = registered here but not reachable at its registered path. Never" \
+         "'git worktree prune' it from here (agents/README.md § Recovery). If it is 'found here', wt rm" \
+         "re-links and removes it once its session is finished; otherwise handle it where it was created."
   fi
 
   local checked b
