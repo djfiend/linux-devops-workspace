@@ -1,22 +1,24 @@
 # DevOps Workspace Bootstrap — Technical Reference
 
-**Version:** 3.4 (Agent Instructions Edition)  
+**Version:** 4.0 (Packaged Edition)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
-**Requirements:** Python 3.10+, Git, uv, Linux
+**Requirements:** Python 3.10+, Git, Bash, uv, Linux  
+**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.0` (README § Install; upgrading from v3: `docs/migrating-to-v4.md`)
 
 ---
 
 ## Overview
 
-This toolkit creates and maintains a portable, standardized DevOps development workspace. It lives in a Git repository (`linux-devops-workspace`) cloned to any machine you work on. Re-running any script on an existing workspace is always safe — nothing is overwritten.
+This toolkit creates and maintains a portable, standardized DevOps development workspace, and ships `wt`, the git-worktree helper for multi-agent work. It is one Python package, `devops-workspace`, developed in the `linux-devops-workspace` repo and installed on each machine with `uv tool install` from a release tag. Re-running any command on an existing workspace is always safe — nothing is overwritten.
 
 ### Design principles
 
 | Principle | Implementation |
 | --- | --- |
 | Idempotent | Every operation checks before acting — never overwrites |
-| Zero runtime dependencies | Python stdlib only for the toolkit itself — no `pip install` required to run the scripts |
-| Portable | Clone the repo and run — works on any Linux box with Python 3.10+ and uv |
+| Zero runtime dependencies | Python stdlib only for the toolkit itself; installed as an isolated uv tool |
+| Portable | `uv tool install` and run — any Linux box with Python 3.10+ and uv |
+| Versioned | One package, released by annotated git tag; the gate checks the tag matches the package version |
 | Deterministic | Same inputs always produce the same workspace |
 | Modern Python | Python projects use `pyproject.toml` + `uv` — no `requirements.txt`, no manual venv creation |
 
@@ -57,33 +59,34 @@ uv --version
 ## File structure
 
 ```text
-linux-devops-workspace/        ← Git repo root (clone this; source of truth)
-├── README.md
-├── init_workspace.py          ← workspace creator + toolkit sync
-├── new_project.py             ← project scaffolder
-├── test_workspace.py          ← read-only validator
-├── list_projects.py           ← project listing and status
-└── lib/
-    ├── __init__.py
-    └── workspace.py           ← shared library
+linux-devops-workspace/              ← Git repo (source of truth)
+├── pyproject.toml                   ← package metadata, console scripts, [tool.ruff]
+├── src/devops_workspace/
+│   ├── __init__.py                  ← __version__ (from installed metadata)
+│   ├── workspace.py                 ← shared library
+│   ├── cli/
+│   │   ├── init_workspace.py        ← devops-init
+│   │   ├── new_project.py           ← devops-new
+│   │   ├── test_workspace.py        ← devops-test
+│   │   └── list_projects.py         ← devops-list
+│   └── wt/
+│       ├── __init__.py              ← `wt` launcher (execs bash on wt.sh)
+│       └── wt.sh                    ← the worktree tool
+├── tests/wt/test_wt.sh              ← wt regression suite
+├── scripts/check.sh                 ← the gate (also run in CI)
+├── docs/
+└── init_workspace.py, new_project.py, test_workspace.py, list_projects.py
+                                     ← deprecated v3 shims (run the package from source; removed in v5)
 ```
 
-The repo itself lives inside the workspace it manages, at
-`~/devops/dev/projects/linux-devops-workspace/` — it's just another project
-folder, git-cloned like any other. After `init_workspace.py` runs, the toolkit
-scripts are additionally deployed to `~/devops/` (the parent of `dev/`):
+Installed, the package lives in uv's tool directory (`uv tool dir`) and its five
+console scripts are linked into `~/.local/bin` (`uv tool dir --bin`):
+`devops-init`, `devops-new`, `devops-test`, `devops-list`, `wt`.
 
-```text
-~/devops/                      ← toolkit deployed here by init_workspace.py
-├── init_workspace.py
-├── new_project.py
-├── test_workspace.py
-├── list_projects.py
-└── lib/
-    └── workspace.py
-```
-
-Scripts at `~/devops/` stay current automatically — each `init_workspace.py` run compares mtimes and overwrites stale copies. After a `git pull` in the repo, re-run `init_workspace.py` to propagate changes.
+Up to v3.4 `init_workspace.py` copied the scripts into `~/devops/` (the parent of
+`dev/`) on every run. v4 retires that: nothing is written to `~/devops/` itself, and
+`devops-init` / `devops-test` report leftover copies (`LEGACY_TOOLKIT_FILES`)
+without deleting them. See `docs/migrating-to-v4.md`.
 
 ```text
 ~/devops/dev/
@@ -106,7 +109,7 @@ Scripts at `~/devops/` stay current automatically — each `init_workspace.py` r
 
 ---
 
-## lib/workspace.py — shared library
+## devops_workspace.workspace — shared library
 
 All four scripts import from this module.
 
@@ -139,11 +142,6 @@ ensure_file(path, content, dry_run=False)
 # Writes file only if it does not exist.
 # NEVER overwrites — idempotency is intentional.
 
-copy_if_newer(src, dest, dry_run=False)
-# Copies src → dest only if dest is missing or src has a newer mtime.
-# Used by init_workspace.py to sync toolkit scripts to ~/devops/.
-# Returns True if a copy was made.
-
 copy_template(template_path, dest_path, dry_run=False)
 # Copies all files from template dir to dest, skipping existing files.
 # Preserves hidden files (.gitignore, .env.example, etc.)
@@ -152,17 +150,16 @@ sync_file(path, content, dry_run=False)
 # Writes content to path, overwriting only if the on-disk content differs.
 # Unlike ensure_file(), does NOT preserve user edits — for tool-generated,
 # informational files (e.g. the workspace root README.md) that should track
-# the source of truth on every init_workspace.py run, mirroring how
-# copy_if_newer() keeps TOOLKIT_FILES current.
+# the source of truth on every devops-init run.
 ```
 
 ### Toolkit registry
 
 ```python
-TOOLKIT_FILES   # tuple of relative paths for the 5 scripts deployed to ~/devops/
-                # ("init_workspace.py", "new_project.py", "test_workspace.py",
-                #  "list_projects.py", "lib/workspace.py")
-                # Imported by both init_workspace.py and test_workspace.py.
+LEGACY_TOOLKIT_FILES        # the 5 files v3 copied into ~/devops/ ("init_workspace.py", …,
+                            #  "lib/workspace.py") — v4 no longer writes them
+legacy_toolkit_copies(root) # -> list of those still present under root (~/devops/);
+                            # devops-init warns, devops-test reports them as warnings
 ```
 
 ### Tool availability helpers
@@ -196,12 +193,12 @@ AGENT_REDIRECT_FILES   # tuple of (relative_path, content) pointer files:
 `AGENTS.md` (https://agents.md) is the vendor-neutral, canonical source of truth for
 coding-agent instructions in every scaffolded project. It's the only file with
 type-specific content — seeded per template type via `TEMPLATE_FILES` in
-`init_workspace.py`. `AGENT_REDIRECT_FILES` holds the identical small stub files
+`devops-init`. `AGENT_REDIRECT_FILES` holds the identical small stub files
 that point other tools' readers at it, so the content is maintained in one place.
-Both `init_workspace.py` (seeding templates) and `new_project.py` (scaffolding
+Both `devops-init` (seeding templates) and `devops-new` (scaffolding
 projects, and backfilling into `--force`d or pre-existing projects) import this
 tuple. See [Agent instruction files](#agent-instruction-files-1) under
-`new_project.py` for how backfilling works.
+`devops-new` for how backfilling works.
 
 ### Color output
 
@@ -218,40 +215,40 @@ Color is automatically disabled when stdout is not a terminal (redirected to a f
 
 ---
 
-## init_workspace.py
+## devops-init (`cli/init_workspace.py`)
 
 Creates the full workspace directory tree and seeds all template files.
 
 ### What it does
 
 1. Resolves the workspace path
-2. **Syncs toolkit scripts** from the repo to `workspace.parent/` (`~/devops/`) — installs missing files, overwrites stale copies (mtime-based)
+2. Prints the toolkit version and location; warns about stale v3 copies in `~/devops/` (never deletes them)
 3. Creates all workspace and template directories (idempotent)
 4. Writes template seed files into `templates/project-*/`, including each type's
    `AGENTS.md` and the shared `AGENT_REDIRECT_FILES` (`CLAUDE.md`,
    `.github/copilot-instructions.md`, `.clinerules`, `.gemini/settings.json`)
-5. Syncs the root `README.md` into `dev/` — installs it if missing, overwrites it if its content has drifted from the current `ROOT_README` template (content-based, via `sync_file()`; not mtime-based like step 2)
+5. Syncs the root `README.md` into `dev/` — installs it if missing, overwrites it if its content has drifted from the current `ROOT_README` template (content-based, via `sync_file()`)
 6. Reports git, uv, and Python availability
 
 ### Usage
 
 ```bash
-python3 init_workspace.py
-python3 init_workspace.py --workspace ~/custom/path
-python3 init_workspace.py --dry-run
+devops-init
+devops-init --workspace ~/custom/path
+devops-init --dry-run
 ```
 
 ### Re-running safely
 
-Running `init_workspace.py` on an existing workspace is safe. It will print `Exists:` for everything already in place and only create genuinely missing items. The one exception is `dev/README.md`, which is regenerated (not user content — see step 5 above); don't hand-edit it, put workspace notes in `docs/` instead.
+Running `devops-init` on an existing workspace is safe. It will print `Exists:` for everything already in place and only create genuinely missing items. The one exception is `dev/README.md`, which is regenerated (not user content — see step 5 above); don't hand-edit it, put workspace notes in `docs/` instead.
 
 ---
 
-## new_project.py
+## devops-new (`cli/new_project.py`)
 
 Scaffolds a new project from a template. For Python projects, automatically creates a `.venv` and installs the project in editable mode using `uv`.
 
-### What new_project.py does
+### What devops-new does
 
 With `--clone URL`, none of this applies — see
 [Cloning an existing repo](#cloning-an-existing-repo---clone) below instead.
@@ -270,7 +267,7 @@ With `--clone URL`, none of this applies — see
 
 ### Python project venv behavior
 
-When `--type python` is used, `new_project.py` automatically:
+When `--type python` is used, `devops-new` automatically:
 
 ```bash
 uv venv                  # creates .venv/ using uv
@@ -282,7 +279,7 @@ This means VS Code will find a fully working interpreter at `.venv/bin/python` i
 To skip this (e.g. on a machine where you're only browsing the code):
 
 ```bash
-python3 new_project.py --name my-tool --type python --no-uv
+devops-new --name my-tool --type python --no-uv
 ```
 
 ### Placeholder substitution
@@ -292,8 +289,8 @@ Every template file that contains the string `<project-name>` gets that string r
 ### Cloning an existing repo (`--clone`)
 
 ```bash
-python3 new_project.py --clone git@github.com:org/repo.git
-python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
+devops-new --clone git@github.com:org/repo.git
+devops-new --clone git@github.com:org/repo.git --name custom-name
 ```
 
 `--clone` is a separate mode from template scaffolding, not an addition to it:
@@ -310,7 +307,7 @@ python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
 
 Don't confuse this with `--remote URL`, which only sets `origin` on a
 freshly-scaffolded, empty repo — running `--remote` against an existing repo's
-history is not what it's for. `list_projects.py` picks up cloned projects
+history is not what it's for. `devops-list` picks up cloned projects
 automatically via its normal file-signature type detection.
 
 ### Agent instruction files
@@ -322,14 +319,14 @@ canonical source of truth for coding-agent instructions, plus the
 CLI's `context.fileName` to `AGENTS.md`) so tool-specific readers find it. Only `AGENTS.md`
 carries type-specific content; the redirects are identical across all types.
 
-`new_project.py` ensures these files exist through two paths:
+`devops-new` ensures these files exist through two paths:
 
 1. **Normal path:** `copy_template()` copies `AGENTS.md` and the redirect
    stubs straight from the local `templates/project-<type>/` directory, same
    as any other template file.
 2. **Backfill path:** if the local template directory predates this feature
-   (i.e. it's missing `AGENTS.md` because `init_workspace.py` hasn't been
-   re-run since upgrading), `new_project.py` falls back to the in-script
+   (i.e. it's missing `AGENTS.md` because `devops-init` hasn't been
+   re-run since upgrading), `devops-new` falls back to the in-script
    `AGENTS_TEMPLATES` dict to synthesize a minimal `AGENTS.md`, then writes the
    `AGENT_REDIRECT_FILES` stubs directly. This also applies when backfilling
    `--force`d runs against a project directory that pre-dates the feature.
@@ -338,38 +335,38 @@ The backfill `AGENTS_TEMPLATES` content is intentionally lighter than the
 seeded template version (same relationship as `README_TEMPLATES` vs. the
 `README.md` in `TEMPLATE_FILES`) — it exists to guarantee every project gets
 *an* `AGENTS.md`, not to duplicate the full template content inline. Run
-`python3 init_workspace.py` to update stale local templates so future
+`devops-init` to update stale local templates so future
 scaffolds get the richer, type-specific version instead of the fallback.
 
 To support another agent tool, add one `(path, content)` tuple to
-`AGENT_REDIRECT_FILES` in `lib/workspace.py` — both scripts pick it up
+`AGENT_REDIRECT_FILES` in `workspace.py` — both scripts pick it up
 automatically.
 
 ### Usage
 
 ```bash
 # Minimal
-python3 new_project.py --name my-tool --type python
+devops-new --name my-tool --type python
 
 # With git remote and initial commit
-python3 new_project.py --name api-service --type docker \
+devops-new --name api-service --type docker \
   --remote https://github.com/djfiend/api-service.git \
   --initial-commit
 
 # Skip git entirely
-python3 new_project.py --name scratch --type generic --no-git
+devops-new --name scratch --type generic --no-git
 
 # Skip uv venv creation (Python projects only)
-python3 new_project.py --name my-tool --type python --no-uv
+devops-new --name my-tool --type python --no-uv
 
 # Add missing files to an existing project
-python3 new_project.py --name existing-project --type python --force
+devops-new --name existing-project --type python --force
 
 # Preview without making changes
-python3 new_project.py --name my-tool --type terraform --dry-run
+devops-new --name my-tool --type terraform --dry-run
 
 # Bring an existing repo into the workspace instead of scaffolding
-python3 new_project.py --clone git@github.com:org/repo.git
+devops-new --clone git@github.com:org/repo.git
 ```
 
 ### Project types
@@ -385,13 +382,13 @@ python3 new_project.py --clone git@github.com:org/repo.git
 
 ---
 
-## test_workspace.py
+## devops-test (`cli/test_workspace.py`)
 
 Read-only workspace validator. Makes no changes.
 
 ### What it checks
 
-- **Toolkit files** at `~/devops/` — all 5 scripts from `TOOLKIT_FILES`; any missing file fails with `run: python3 init_workspace.py`
+- **Toolkit** — the installed `devops-workspace` version; stale v3 copies in `~/devops/` are warnings
 - Workspace root exists
 - All standard directories (`projects/`, `docs/runbooks/`, etc.)
 - All 6 template directories with their subdirectories (every type now includes
@@ -408,7 +405,7 @@ Each check prints one of:
 ```text
 [OK]    Check passed
 [WARN]  Non-fatal issue (workspace still usable)
-[FAIL]  Missing item (run init_workspace.py to fix)
+[FAIL]  Missing item (run devops-init to fix)
 ```
 
 Final summary line:
@@ -425,20 +422,20 @@ FAILED  (3 failure(s), 1 warning(s) out of 128 checks)
 ### Usage
 
 ```bash
-python3 test_workspace.py
-python3 test_workspace.py --verbose      # show detail on passing checks too
-python3 test_workspace.py --workspace /custom/path
+devops-test
+devops-test --verbose      # show detail on passing checks too
+devops-test --workspace /custom/path
 ```
 
 Exit code is `0` on pass, `1` on any failure. Safe to use in CI or shell scripts:
 
 ```bash
-python3 test_workspace.py && echo "Workspace OK"
+devops-test && echo "Workspace OK"
 ```
 
 ---
 
-## list_projects.py
+## devops-list (`cli/list_projects.py`)
 
 Read-only project listing with status information. Makes no changes.
 
@@ -471,19 +468,19 @@ Project type is inferred from files present — no metadata file required. Detec
 
 ```bash
 # List all projects
-python3 list_projects.py
+devops-list
 
 # Filter by type
-python3 list_projects.py --type python
+devops-list --type python
 
 # Show project path and remote URL
-python3 list_projects.py --verbose
+devops-list --verbose
 
 # Refresh ahead/behind counts from origin first (slower, needs network)
-python3 list_projects.py --fetch
+devops-list --fetch
 
 # Custom workspace
-python3 list_projects.py --workspace /custom/path
+devops-list --workspace /custom/path
 ```
 
 `--fetch` runs `git fetch --quiet origin` in each project before computing the
@@ -506,7 +503,7 @@ Every template below also includes the same agent instruction file set, omitted
 from the trees to avoid repeating it six times: a type-specific `AGENTS.md` plus
 the identical `CLAUDE.md`, `.github/copilot-instructions.md` and `.clinerules`
 redirect stubs and `.gemini/settings.json`. See [Agent instruction
-files](#agent-instruction-files-1) under `new_project.py` for how they're
+files](#agent-instruction-files-1) under `devops-new` for how they're
 seeded and backfilled.
 
 ### project-python
@@ -666,34 +663,33 @@ sudo apt install git python3
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
-# Clone the workspace toolkit into its home inside the workspace it manages
-mkdir -p ~/devops/dev/projects
-git clone https://github.com/djfiend/linux-devops-workspace.git ~/devops/dev/projects/linux-devops-workspace
-cd ~/devops/dev/projects/linux-devops-workspace
+# Install the toolkit (private repo: SSH key on GitHub, or HTTPS + gh auth setup-git)
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.0
+uv tool update-shell              # once, if ~/.local/bin is not on PATH
 
-# Initialize the workspace — also deploys scripts to ~/devops/
-python3 init_workspace.py
-python3 test_workspace.py
-
-# After this point you can run scripts from ~/devops/ directly
-# without needing to be in the repo directory
-python3 ~/devops/init_workspace.py --dry-run
+devops-init
+devops-test
 ```
 
-### Updating toolkit scripts after a git pull
+To work on the toolkit itself, clone it into the workspace and install it editable:
 
 ```bash
-cd ~/devops/dev/projects/linux-devops-workspace
-git pull
+git clone git@github.com:djfiend/linux-devops-workspace.git ~/devops/dev/projects/linux-devops-workspace
+uv tool install --force --editable ~/devops/dev/projects/linux-devops-workspace
+```
 
-# Propagate changes to ~/devops/
-python3 init_workspace.py
+### Upgrading the toolkit
+
+```bash
+uv tool install --force git+ssh://git@github.com/djfiend/linux-devops-workspace@vX.Y.Z
+wt --version
+devops-init                       # picks up new template files; never overwrites yours
 ```
 
 ### Create a Python project and push to GitHub
 
 ```bash
-python3 new_project.py --name my-tool --type python \
+devops-new --name my-tool --type python \
   --remote https://github.com/djfiend/my-tool.git \
   --initial-commit
 
@@ -719,9 +715,9 @@ uv pip install -e ".[dev]"
 ### Bring an existing repo into the workspace
 
 ```bash
-python3 new_project.py --clone git@github.com:org/repo.git
+devops-new --clone git@github.com:org/repo.git
 # or with a custom local name
-python3 new_project.py --clone git@github.com:org/repo.git --name custom-name
+devops-new --clone git@github.com:org/repo.git --name custom-name
 ```
 
 No templating happens — the repo's own files (including any `AGENTS.md` it
@@ -730,29 +726,29 @@ already has) are left as-is.
 ### Add a documentation project
 
 ```bash
-python3 new_project.py --name exchange-runbooks --type generic --initial-commit
+devops-new --name exchange-runbooks --type generic --initial-commit
 # Drop .md files into projects/exchange-runbooks/docs/
 ```
 
 ### Scaffold without git or uv
 
 ```bash
-python3 new_project.py --name throwaway-test --type python --no-git --no-uv
+devops-new --name throwaway-test --type python --no-git --no-uv
 ```
 
 ### List all projects and their status
 
 ```bash
-python3 list_projects.py
-python3 list_projects.py --type python
-python3 list_projects.py --verbose
+devops-list
+devops-list --type python
+devops-list --verbose
 ```
 
 ### Override workspace path
 
 ```bash
 # One-time
-python3 new_project.py --name my-project --type python \
+devops-new --name my-project --type python \
   --workspace /mnt/external/devops/dev
 
 # Permanent (add to ~/.bashrc)
@@ -765,21 +761,24 @@ export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `[FAIL] Toolkit: <script>` in test output | Script not deployed to `~/devops/` | Run `python3 init_workspace.py` from the repo |
-| `Template not found` | `init_workspace.py` hasn't been run | Run `python3 init_workspace.py` |
+| `[WARN] Stale v3 toolkit copy: …` | Files left in `~/devops/` by v3's self-sync | Remove them (`docs/migrating-to-v4.md` step 4) |
+| `devops-init: command not found` | `~/.local/bin` not on `PATH`, or not installed | `uv tool update-shell` and open a new shell; `uv tool list` |
+| `Template not found` | `devops-init` hasn't been run | Run `devops-init` |
 | `Project directory already exists` | Folder exists from previous run | Use `--force` to add missing files |
 | `git commit failed` | git identity not configured | `git config --global user.name/email` |
 | `[WARN] git identity not configured` | test_workspace warning | Configure git identity (non-fatal) |
 | `[WARN] Git identity not configured — skipping the initial commit` | `--initial-commit` with no resolvable identity | Configure git identity (config or `GIT_AUTHOR_*`/`GIT_COMMITTER_*`), then commit by hand |
-| Scripts can't find `lib/workspace.py` | Running from wrong directory | `cd` to the repo root first |
+| `note: <script>.py is deprecated` | Running a v3 root shim from the clone | Use the `devops-*` command |
+| `wt rm` refuses: `worktree is locked ("Cowork session …")` | A session claimed the worktree | If that session is finished: `wt rm --unlock <type>/<description>` |
+| `wt status` shows `UNREACHABLE(missing …) found here at .worktrees/<slug>` | Worktree registered under another environment's path (e.g. a Cowork VM mount) | Never `git worktree prune`; once its session is finished, `wt rm --unlock …` re-links and removes it |
 | `[FAIL] Tool: uv` | uv not installed | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | `uv venv failed` | uv installed but not in PATH for this shell | `source ~/.local/bin/env` or restart shell |
 | `No module named pip` in VS Code | Python 3.14 doesn't bundle pip in venv | Run `uv venv` — uv handles this automatically |
 | `no venv` in list_projects output | `.venv/` not created yet | `cd` into project and run `uv venv && uv pip install -e .` |
-| Wrong Python interpreter in VS Code | `.vscode/settings.json` missing | Re-run `new_project.py --force` to restore template files |
-| `[FAIL] project-python/pyproject.toml` | Old workspace seeded with requirements.txt | Delete old template file, re-run `init_workspace.py` |
-| Scaffolded project's `AGENTS.md` looks thin/generic | Local template dir predates the agent-instructions feature, so `new_project.py` used the `AGENTS_TEMPLATES` fallback instead of the seeded template | Run `python3 init_workspace.py` to seed the richer `AGENTS.md` into the template, then re-scaffold or hand-edit the project's copy |
-| `[FAIL] project-<type>/AGENTS.md` or `.../CLAUDE.md` etc. | Template seeded before agent-instructions were added | Run `python3 init_workspace.py` — it only adds what's missing |
+| Wrong Python interpreter in VS Code | `.vscode/settings.json` missing | Re-run `devops-new --force` to restore template files |
+| `[FAIL] project-python/pyproject.toml` | Old workspace seeded with requirements.txt | Delete old template file, re-run `devops-init` |
+| Scaffolded project's `AGENTS.md` looks thin/generic | Local template dir predates the agent-instructions feature, so `devops-new` used the `AGENTS_TEMPLATES` fallback instead of the seeded template | Run `devops-init` to seed the richer `AGENTS.md` into the template, then re-scaffold or hand-edit the project's copy |
+| `[FAIL] project-<type>/AGENTS.md` or `.../CLAUDE.md` etc. | Template seeded before agent-instructions were added | Run `devops-init` — it only adds what's missing |
 
 ---
 
@@ -787,23 +786,23 @@ export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 
 ### Adding a new template type
 
-Changes are required in 8 places across 4 files:
+Changes are required in 8 places across 5 files (paths under `src/devops_workspace/`):
 
-1. `lib/workspace.py` — add the type name to the `VALID_TYPES` tuple
-2. `init_workspace.py` — add the type's directories (including `.github`) to
+1. `workspace.py` — add the type name to the `VALID_TYPES` tuple
+2. `cli/init_workspace.py` — add the type's directories (including `.github`) to
    `get_workspace_dirs()`, and its files (including a type-specific
    `AGENTS.md`) to `TEMPLATE_FILES`
-3. `test_workspace.py` — add the type's subdirectories to `TEMPLATE_SUBDIRS`,
+3. `cli/test_workspace.py` — add the type's subdirectories to `TEMPLATE_SUBDIRS`,
    and its files to `TEMPLATE_FILES` (the latter should include `AGENT_FILES`
    — done automatically if you append it the way the existing entries do)
-4. `new_project.py` — add README content to `README_TEMPLATES`, `AGENTS.md`
-   fallback content to `AGENTS_TEMPLATES`, and a type-detection signature to
-   `_TYPE_SIGNATURES` in `list_projects.py`
+4. `cli/new_project.py` — add README content to `README_TEMPLATES` and `AGENTS.md`
+   fallback content to `AGENTS_TEMPLATES`
+5. `cli/list_projects.py` — add a type-detection signature to `_TYPE_SIGNATURES`
 
 Then:
 
-5. Run `python3 init_workspace.py` to seed the new template
-6. Run `python3 test_workspace.py` to verify
+6. Add the type to `PROJECT_TYPES` in `scripts/check.sh` and run the gate — its
+   integration step seeds and scaffolds every type with the installed commands
 
 Note that `AGENT_REDIRECT_FILES` (`CLAUDE.md`, `.github/copilot-instructions.md`,
 `.clinerules`, `.gemini/settings.json`) needs no per-type change — it's identical across all
@@ -811,7 +810,7 @@ template types and both scripts already loop over it automatically.
 
 ### Modifying an existing template
 
-Template content lives in the `TEMPLATE_FILES` dictionary in `init_workspace.py`. Edit the string there, then run `init_workspace.py` — it only writes files that don't exist yet, so existing workspaces won't be affected unless you manually delete the template file first.
+Template content lives in the `TEMPLATE_FILES` dictionary in `cli/init_workspace.py`. Edit the string there, reinstall (or use an editable install), then run `devops-init` — it only writes files that don't exist yet, so existing workspaces won't be affected unless you manually delete the template file first.
 
 ### Migrating an existing Python project from requirements.txt to pyproject.toml
 
@@ -835,17 +834,27 @@ rm requirements.txt
 
 ---
 
+Workspace model v4.0 — the toolkit is a Python package (`devops-workspace`, src
+layout, hatchling) installed with `uv tool install` from a release tag, with console
+scripts `devops-init`, `devops-new`, `devops-test`, `devops-list` and `wt` (moved in
+from the library, plus `wt doctor` and `wt rm --unlock`). The self-sync to
+`~/devops/` is retired; root scripts remain as deprecated shims until v5. No change to
+the workspace layout or templates.
+
+Workspace model v3.4.1 — `--initial-commit` detects git identity the way `git
+commit` does (`git var`), including `GIT_AUTHOR_*`/`GIT_COMMITTER_*`.
+
 Workspace model v3.4 — the toolkit's minimum Python is 3.10 (3.9 reached end of
-life in October 2025); `test_workspace.py` fails below it. The repo gains its gate,
+life in October 2025); `devops-test` fails below it. The repo gains its gate,
 `scripts/check.sh`, also run in CI. No change to the workspace layout or templates.
 
 Workspace model v3.3 — Gemini CLI is pointed at `AGENTS.md` with
 `.gemini/settings.json` (`context.fileName`) instead of a `GEMINI.md` redirect stub.
 Existing workspaces keep their old stub (never deleted; harmless) and gain the
-settings file on the next `init_workspace.py` run.
+settings file on the next `devops-init` run.
 
 Workspace model v3.2 — adds `AGENTS.md` / `AGENT_REDIRECT_FILES` agent
-instruction files (seeded by `init_workspace.py`, backfilled by
-`new_project.py`), and documents `new_project.py --clone`,
-`list_projects.py --fetch`, and the `git_clone()` helper (all shipped in v3.1
+instruction files (seeded by `devops-init`, backfilled by
+`devops-new`), and documents `devops-new --clone`,
+`devops-list --fetch`, and the `git_clone()` helper (all shipped in v3.1
 but not previously written up here).

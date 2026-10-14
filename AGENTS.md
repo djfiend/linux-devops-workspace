@@ -4,32 +4,39 @@ Guidance for coding agents (Claude Code, Copilot, Gemini, Cline, etc.) working i
 
 ## What this repo is
 
-A bootstrapping toolkit (`linux-devops-workspace`) for creating and maintaining a portable DevOps development workspace on Linux. The repo itself is a Git-tracked collection of Python scripts; the workspace it creates lives separately under `~/devops/dev/` (or `$DEVOPS_WORKSPACE`).
+A bootstrapping toolkit (`linux-devops-workspace`) for creating and maintaining a portable DevOps development workspace on Linux, plus `wt`, the git-worktree helper for multi-agent work. It ships as one Python package, `devops-workspace` (src layout, hatchling, stdlib only at runtime), installed with `uv tool install` from a tagged release. The workspace it creates lives separately under `~/devops/dev/` (or `$DEVOPS_WORKSPACE`).
 
 ## Commands
 
-Each entry-point script documents its own usage in its module docstring — read that (or run `--help`) rather than looking here:
+Console scripts (`[project.scripts]` in `pyproject.toml`); each documents its usage in its module docstring and `--help`:
 
-- `init_workspace.py` — initialize/re-initialize the workspace, idempotent
-- `new_project.py` — scaffold a new project from a template, or `--clone` an existing repo in
-- `test_workspace.py` — read-only validation of the workspace layout, exits 1 on failure, usable in CI
-- `list_projects.py` — list projects with git/venv status
+- `devops-init` (`devops_workspace.cli.init_workspace`) — initialize/re-initialize the workspace, idempotent
+- `devops-new` (`…cli.new_project`) — scaffold a project from a template, or `--clone` an existing repo in
+- `devops-test` (`…cli.test_workspace`) — read-only validation of a workspace, exits 1 on failure
+- `devops-list` (`…cli.list_projects`) — list projects with git/venv status
+- `wt` (`devops_workspace.wt`, which execs `src/devops_workspace/wt/wt.sh`) — `new`, `status`, `path`, `rm [--unlock]`, `doctor`
 
-All scripts accept `--workspace PATH` to target a non-default workspace location. There is no build step.
+The four `devops-*` commands accept `--workspace PATH`. The root `init_workspace.py`, `new_project.py`, `test_workspace.py`, `list_projects.py` are deprecated shims that run the package from the source tree (removed in v5). Run from a clone without installing: `python3 new_project.py …`, or install it editable: `uv tool install --force --editable .`.
 
 **Gate (contract C5):** `scripts/check.sh` — the one command that must exit 0 before handoff, declared as `wt.gate` in [`.wtconfig`](.wtconfig). CI (`.github/workflows/check.yml`) runs the same script on Python 3.10 and 3.14. It runs every step and prints a summary:
 
 - `ruff check` and `ruff format --check` (settings in `pyproject.toml` `[tool.ruff]`; ruff version pinned in `check.sh`)
-- `shellcheck` on `scripts/*.sh`, `actionlint` on the workflows
+- `shellcheck` on `scripts/*.sh`, `wt.sh` and `tests/wt/*.sh`; `actionlint` on the workflows
 - compile every `.py` under the running Python
 - the main-checkout guard hook tests (`python3 -m unittest discover -s .claude/hooks/tests -v`; temp repos only)
-- integration: `init_workspace.py` → `new_project.py` for every type → `test_workspace.py`, in a throwaway `HOME`
+- the `wt` suite (`tests/wt/test_wt.sh`; throwaway repos, isolated `HOME`)
+- package: `uv build`, `uv tool install` the wheel into a temp tool dir, every console script answers `--help`, and the version agrees across `pyproject.toml`, `wt --version` and any `v*` tag on `HEAD`
+- integration: the *installed* `devops-init` → `devops-new` for every type (plus `--initial-commit` identity checks) → `devops-test`, in a throwaway `HOME`, plus one run of a root shim
 
-Run it under a specific interpreter with `PYTHON=python3.14 scripts/check.sh`. Lint tools run through `uvx`; the first run downloads them, later runs need no network.
+Run it under a specific interpreter with `PYTHON=python3.14 scripts/check.sh`. Lint tools run through `uvx` and the build backend comes from PyPI; the first run downloads them into the uv cache, later runs need no network.
 
-`test_workspace.py` on its own validates a *workspace* this toolkit created, not this repo's code.
+`devops-test` on its own validates a *workspace* this toolkit created, not this repo's code.
 
-**Worktrees:** `wt` (`wt new`, `wt status`, `wt rm`) is not packaged yet (adoption phase 4). Until then, run the library copy from this repo's root: `~/devops/dev/libraries/library/scripts/wt.sh <command>`.
+**Contract check:** `wt doctor` checks this repo against the multi-agent ready contract (exit 1 if a MUST fails).
+
+**Releases:** bump `version` in `pyproject.toml` in the release commit; Josh tags `vX.Y.Z` on the merge commit and pushes. The gate fails if a `v*` tag on `HEAD` disagrees with the package version.
+
+**Worktrees:** `wt new`, `wt status`, `wt rm` — installed with the package. From a source checkout without an install: `bash src/devops_workspace/wt/wt.sh <command>`.
 
 ## Conventions
 
@@ -57,7 +64,7 @@ Enforcement (contract C10):
 
 | Tool | Enforced by | Status |
 |---|---|---|
-| Claude Code | `.claude/settings.json` allow/ask/deny rules + main-checkout guard hook | Enforced. The rules match `wt …`, not the interim `…/library/scripts/wt.sh` path |
+| Claude Code | `.claude/settings.json` allow/ask/deny rules + main-checkout guard hook | Enforced. The rules match the installed `wt …` command |
 | Copilot, Gemini CLI, Cline, Codex, others | This file, the gate, and review | Not enforced |
 
 ## Approval boundaries
@@ -68,43 +75,47 @@ Enforcement (contract C10):
 
 ## Architecture
 
-All four scripts (`init_workspace.py`, `new_project.py`, `test_workspace.py`, `list_projects.py`) import from `lib/workspace.py`. That module owns:
+Package `src/devops_workspace/`. The four CLI modules under `cli/` (`init_workspace`, `new_project`, `test_workspace`, `list_projects`) import from `devops_workspace.workspace`, which owns:
 
 - **Path resolution**: `resolve_workspace_path()` — priority: `--workspace` arg → `$DEVOPS_WORKSPACE` → `~/devops/dev`
-- **Idempotent filesystem helpers**: `ensure_dir()`, `ensure_file()`, `copy_template()` — never overwrite, always check first. `sync_file()` is the exception: it overwrites tool-generated/informational files (e.g. the workspace root `README.md`) whenever their content drifts from the source of truth, the same way `copy_if_newer()` keeps `TOOLKIT_FILES` current — both exist because those files aren't user content
-- **Git helpers**: `git_init()`, `git_clone()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()`
+- **Idempotent filesystem helpers**: `ensure_dir()`, `ensure_file()`, `copy_template()` — never overwrite, always check first. `sync_file()` is the exception: it overwrites tool-generated/informational files (e.g. the workspace root `README.md`) whenever their content drifts from the source of truth, because those files aren't user content
+- **Git helpers**: `git_init()`, `git_clone()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()` (asks `git var`, so identity resolves exactly as for `git commit`)
 - **Color output**: `info/ok/skip/warn/error/header()` — auto-disabled when stdout is not a tty
 - **Template registry**: `VALID_TYPES` tuple — the single source of truth for which project types exist
+- **v3 leftovers**: `LEGACY_TOOLKIT_FILES` / `legacy_toolkit_copies()` — the files v3 copied into `~/devops/`; `devops-init` and `devops-test` report them, never delete them
+
+`devops_workspace.__version__` comes from the installed package metadata (`0+source` when run through a root shim). `wt` stays a bash script (`wt/wt.sh`, tested by `tests/wt/test_wt.sh`); `wt/__init__.py` only locates it and `exec`s bash on it.
 
 ### Template system
 
-Templates live in `~/devops/dev/templates/project-<type>/` after `init_workspace.py` seeds them. Template file content is defined inline in `TEMPLATE_FILES` dict inside `init_workspace.py`. `new_project.py` calls `copy_template()` to copy from the template dir to `dev/projects/<name>/`, then replaces `<project-name>` placeholder strings in all copied text files.
+Templates live in `~/devops/dev/templates/project-<type>/` after `devops-init` seeds them. Template file content is defined inline in the `TEMPLATE_FILES` dict in `cli/init_workspace.py`. `devops-new` calls `copy_template()` to copy from the template dir to `dev/projects/<name>/`, then replaces `<project-name>` placeholder strings in all copied text files.
 
-**Python projects** get special treatment: `new_project.py` automatically runs `uv venv` and `uv pip install -e .` unless `--no-uv` is passed. Projects use `pyproject.toml` + `hatchling`, not `requirements.txt`. Docker projects retain `requirements.txt` because `pip` runs inside the container build, not in a local venv.
+**Python projects** get special treatment: `devops-new` automatically runs `uv venv` and `uv pip install -e .` unless `--no-uv` is passed. Projects use `pyproject.toml` + `hatchling`, not `requirements.txt`. Docker projects retain `requirements.txt` because `pip` runs inside the container build, not in a local venv.
 
-`new_project.py --clone URL` is a separate mode from template scaffolding: it `git clone`s an existing repo straight into `projects/<name>` and skips templating, `--type`, `--initial-commit`, and `--remote` entirely. Don't confuse it with `--remote URL`, which only sets `origin` on a freshly-scaffolded (empty) repo — running `--remote` against an existing repo's history is not what it's for.
+`devops-new --clone URL` is a separate mode from template scaffolding: it `git clone`s an existing repo straight into `projects/<name>` and skips templating, `--type`, `--initial-commit`, and `--remote` entirely. Don't confuse it with `--remote URL`, which only sets `origin` on a freshly-scaffolded (empty) repo — running `--remote` against an existing repo's history is not what it's for.
 
 ### Agent instruction files
 
-Every scaffolded project gets [AGENTS.md](https://agents.md) as the canonical source of truth for coding-agent instructions, plus small pointer files so tool-specific readers find it: redirect stubs `CLAUDE.md` (uses Claude Code's `@AGENTS.md` import syntax), `.github/copilot-instructions.md` and `.clinerules`, and `.gemini/settings.json`, which sets Gemini CLI's `context.fileName` to `AGENTS.md` (adoption decision D5). The redirect set lives in one place — `AGENT_REDIRECT_FILES` in `lib/workspace.py` — shared by both `init_workspace.py` (seeds them into templates) and `new_project.py` (backfills them into scaffolded/`--force`d projects even if the local template dir predates them). Only `AGENTS.md` itself carries type-specific content; the redirects are identical across all types. To support another tool, add one `(path, content)` tuple to `AGENT_REDIRECT_FILES`.
+Every scaffolded project gets [AGENTS.md](https://agents.md) as the canonical source of truth for coding-agent instructions, plus small pointer files so tool-specific readers find it: redirect stubs `CLAUDE.md` (uses Claude Code's `@AGENTS.md` import syntax), `.github/copilot-instructions.md` and `.clinerules`, and `.gemini/settings.json`, which sets Gemini CLI's `context.fileName` to `AGENTS.md` (adoption decision D5). The redirect set lives in one place — `AGENT_REDIRECT_FILES` in `workspace.py` — shared by both `devops-init` (seeds them into templates) and `devops-new` (backfills them into scaffolded/`--force`d projects even if the local template dir predates them). Only `AGENTS.md` itself carries type-specific content; the redirects are identical across all types. To support another tool, add one `(path, content)` tuple to `AGENT_REDIRECT_FILES`.
 
 This repo's own root follows the same pattern: `AGENTS.md` (this file) is authoritative, and `CLAUDE.md` / `.github/copilot-instructions.md` / `.clinerules` / `.gemini/settings.json` at the root are the same pointer files. `.wtconfig`, `.claude/settings.json` and `.claude/hooks/` are likewise repo-root only — the toolkit does not generate them yet. Keep them in sync with `AGENT_REDIRECT_FILES`'s content by hand if that tuple's wording changes — the repo's own root files aren't generated by the toolkit, since the toolkit only writes redirects into workspaces and scaffolded projects it creates, not into itself.
 
 ### Adding a new template type
 
-Changes are required in 8 places across 4 files:
-1. `lib/workspace.py` — add to `VALID_TYPES`
-2. `init_workspace.py` — add dirs (including `.github`) to `get_workspace_dirs()` and files (including a type-specific `AGENTS.md`) to `TEMPLATE_FILES`
-3. `test_workspace.py` — add to `TEMPLATE_SUBDIRS` and `TEMPLATE_FILES` (the latter should include `AGENT_FILES`)
-4. `new_project.py` — add to `README_TEMPLATES`, `AGENTS_TEMPLATES`, and `_TYPE_SIGNATURES` in `list_projects.py`
+Changes are required in 8 places across 5 files (paths under `src/devops_workspace/`):
+1. `workspace.py` — add to `VALID_TYPES`
+2. `cli/init_workspace.py` — add dirs (including `.github`) to `get_workspace_dirs()` and files (including a type-specific `AGENTS.md`) to `TEMPLATE_FILES`
+3. `cli/test_workspace.py` — add to `TEMPLATE_SUBDIRS` and `TEMPLATE_FILES` (the latter should include `AGENT_FILES`)
+4. `cli/new_project.py` — add to `README_TEMPLATES` and `AGENTS_TEMPLATES`
+5. `cli/list_projects.py` — add to `_TYPE_SIGNATURES`
 
-Then run `init_workspace.py` to seed the new template and `test_workspace.py` to verify.
+Then add the type to `PROJECT_TYPES` in `scripts/check.sh` and run the gate — its integration step seeds and scaffolds every type with the installed commands.
 
 ## Prerequisites
 
-- Python 3.10+ (stdlib only — no pip installs needed to run these scripts)
-- Git
-- `uv` — used for Python project venvs and to run the gate's pinned lint tools: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- Python 3.10+ (stdlib only at runtime)
+- Git, Bash (for `wt`)
+- `uv` — installs the toolkit (`uv tool install`), creates Python project venvs, and runs the gate's pinned lint tools and build: `curl -LsSf https://astral.sh/uv/install.sh | sh`
 
 ## Docs live here, not in the personal library
 
