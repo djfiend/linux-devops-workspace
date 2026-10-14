@@ -12,13 +12,19 @@
 #   5. compile               every .py compiles under the running Python (no byte-code written)
 #   6. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
 #   7. wt suite              tests/wt/test_wt.sh (throwaway repos, isolated HOME)
-#   8. integration           init_workspace → new_project (every type, plus --initial-commit
-#                            identity checks) → test_workspace,
+#   8. package               uv build (wheel + sdist) → uv tool install the wheel into a temp
+#                            tool dir under $PYTHON; every console script answers --help;
+#                            version agrees across pyproject.toml, `wt --version` and any v* tag
+#                            on HEAD
+#   9. integration           with the INSTALLED console scripts: devops-init → devops-new (every
+#                            type, plus --initial-commit identity checks) → devops-test; plus one
+#                            run of a deprecated root shim,
 #                            in a throwaway HOME; the real ~/devops is never touched
 #
 # Requirements: bash, git, python3 (>= 3.10), uv. Lint tools are pinned below and run
-# through uvx. The first run downloads them into the uv cache; after that the gate
-# needs no network (set UV_OFFLINE=1 to enforce that).
+# through uvx; the build backend (hatchling) comes from pyproject.toml. The first run
+# downloads them into the uv cache; after that the gate needs no network (set
+# UV_OFFLINE=1 to enforce that).
 #
 # Usage: scripts/check.sh            run the gate
 #        PYTHON=python3.10 scripts/check.sh   run it under a specific interpreter
@@ -33,6 +39,13 @@ PROJECT_TYPES=(python bash generic ansible docker terraform)
 PYTHON="${PYTHON:-python3}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
+
+# Scratch for the package and integration steps; the installed console scripts land in
+# $BIN and integration runs them from there. Removed on exit.
+WORK="$(mktemp -d)"
+BIN="$WORK/bin"
+trap 'rm -rf "$WORK"' EXIT
+CONSOLE_SCRIPTS=(devops-init devops-new devops-test devops-list wt)
 
 if [[ -t 1 ]]; then
     BOLD=$'\e[1m' GREEN=$'\e[32m' RED=$'\e[31m' RESET=$'\e[0m'
@@ -95,7 +108,7 @@ guard_hook_tests() {
 
 identity_checks() {
     # --initial-commit must resolve git identity the way `git commit` does
-    # (lib/workspace.py git_identity_configured). Runs inside integration's sandbox:
+    # (devops_workspace.workspace.git_identity_configured). Runs inside integration's sandbox:
     # HOME is a temp dir and system config is off, so only what is set here counts.
     local ws="$1" sandbox="$2" proj
     local -a clean_env=(env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME
@@ -105,7 +118,7 @@ identity_checks() {
     proj="$ws/projects/gate-ident-env"
     "${clean_env[@]}" GIT_AUTHOR_NAME="Gate Author" GIT_AUTHOR_EMAIL=author@example.invalid \
         GIT_COMMITTER_NAME="Gate Committer" GIT_COMMITTER_EMAIL=committer@example.invalid \
-        "$PYTHON" new_project.py --name gate-ident-env --type generic --workspace "$ws" \
+        "$BIN/devops-new" --name gate-ident-env --type generic --workspace "$ws" \
         --no-uv --initial-commit >"$sandbox/ident-env.log" 2>&1 ||
         { cat "$sandbox/ident-env.log"; return 1; }
     if ! git -C "$proj" rev-parse --verify -q HEAD >/dev/null; then
@@ -113,14 +126,14 @@ identity_checks() {
         echo "  identity (env only): no initial commit in $proj" >&2
         return 1
     fi
-    echo "  new_project.py --initial-commit, env-only identity: committed"
+    echo "  devops-new --initial-commit, env-only identity: committed"
 
     # 2. No identity resolvable (user.useConfigOnly, nothing set) -> skipped with a
     #    warning, exit 0, no commit.
     proj="$ws/projects/gate-ident-none"
     "${clean_env[@]}" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly \
         GIT_CONFIG_VALUE_0=true \
-        "$PYTHON" new_project.py --name gate-ident-none --type generic --workspace "$ws" \
+        "$BIN/devops-new" --name gate-ident-none --type generic --workspace "$ws" \
         --no-uv --initial-commit >"$sandbox/ident-none.log" 2>&1 ||
         { cat "$sandbox/ident-none.log"; return 1; }
     if git -C "$proj" rev-parse --verify -q HEAD >/dev/null ||
@@ -129,7 +142,7 @@ identity_checks() {
         echo "  identity (none): expected a skipped commit and a warning" >&2
         return 1
     fi
-    echo "  new_project.py --initial-commit, no identity: skipped with warning"
+    echo "  devops-new --initial-commit, no identity: skipped with warning"
 }
 
 wt_suite() {
@@ -141,31 +154,66 @@ wt_suite() {
     return $rc
 }
 
+package() {
+    # Build exactly what a release ships, install it like a user would, and prove it runs.
+    local version wheel cmd tag got tagged=""
+    version="$(sed -n 's/^version = "\(.*\)".*/\1/p' pyproject.toml | head -n 1)"
+    [[ -n $version ]] || { echo "  no version in pyproject.toml" >&2; return 1; }
+    uv build --quiet --out-dir "$WORK/dist" >"$WORK/build.log" 2>&1 ||
+        { cat "$WORK/build.log"; return 1; }
+    wheel="$(ls "$WORK"/dist/*.whl)"
+    echo "  built: $(basename "$wheel") + sdist"
+    UV_TOOL_DIR="$WORK/tools" UV_TOOL_BIN_DIR="$BIN" \
+        uv tool install --quiet --python "$PYTHON" "$wheel" >"$WORK/install.log" 2>&1 ||
+        { cat "$WORK/install.log"; return 1; }
+    for cmd in "${CONSOLE_SCRIPTS[@]}"; do
+        "$BIN/$cmd" --help >/dev/null 2>&1 || { echo "  $cmd --help failed" >&2; return 1; }
+    done
+    echo "  installed (uv tool, $("$PYTHON" -c 'import platform; print("Python", platform.python_version())')): ${CONSOLE_SCRIPTS[*]} — all answer --help"
+    got="$("$BIN/wt" --version)"
+    [[ $got == "wt (devops-workspace $version)" ]] ||
+        { echo "  wt --version says '$got', pyproject.toml says $version" >&2; return 1; }
+    # A release tag must name the version it ships (decision 2026-10-13: static version + this check).
+    while IFS= read -r tag; do
+        [[ -n $tag ]] || continue
+        [[ $tag == "v$version" ]] ||
+            { echo "  HEAD is tagged $tag but pyproject.toml says $version" >&2; return 1; }
+        tagged=" = tag $tag"
+    done < <(git tag --points-at HEAD --list 'v*')
+    echo "  version $version: pyproject.toml = wt --version$tagged"
+}
+
 integration() {
-    # Full bootstrap in a sandbox: HOME and the workspace both live in a temp dir.
+    # Full bootstrap in a sandbox with the installed console scripts: HOME and the
+    # workspace both live in a temp dir; the real ~/devops is never touched.
     local sandbox ws rc=0
-    sandbox="$(mktemp -d)"
+    [[ -x $BIN/devops-init ]] || { echo "  package step did not install the console scripts" >&2; return 1; }
+    sandbox="$WORK/sandbox"
     ws="$sandbox/devops/dev"
+    mkdir -p "$sandbox"
     (
         # Each command below handles its own failure: `set -e` is ignored in a
         # subshell that sits on the left of `||`.
         export HOME="$sandbox" PYTHONDONTWRITEBYTECODE=1
-        echo "  sandbox: $sandbox"
-        "$PYTHON" init_workspace.py --workspace "$ws" >"$sandbox/init.log" 2>&1 ||
+        "$BIN/devops-init" --workspace "$ws" >"$sandbox/init.log" 2>&1 ||
             { cat "$sandbox/init.log"; exit 1; }
-        echo "  init_workspace.py: ok"
+        echo "  devops-init: ok"
         for t in "${PROJECT_TYPES[@]}"; do
-            "$PYTHON" new_project.py --name "gate-$t" --type "$t" --workspace "$ws" \
+            "$BIN/devops-new" --name "gate-$t" --type "$t" --workspace "$ws" \
                 --no-uv --no-git >"$sandbox/new-$t.log" 2>&1 ||
                 { cat "$sandbox/new-$t.log"; exit 1; }
-            echo "  new_project.py --type $t: ok"
+            echo "  devops-new --type $t: ok"
         done
         identity_checks "$ws" "$sandbox" || exit 1
-        "$PYTHON" test_workspace.py --workspace "$ws" >"$sandbox/test.log" 2>&1 ||
+        # The deprecated root shims still work from a source checkout (removed in v5).
+        "$PYTHON" "$REPO_ROOT/list_projects.py" --workspace "$ws" >"$sandbox/shim.log" 2>&1 &&
+            grep -q "deprecated" "$sandbox/shim.log" ||
+            { cat "$sandbox/shim.log"; exit 1; }
+        echo "  root shim (list_projects.py): runs, prints the deprecation note"
+        "$BIN/devops-test" --workspace "$ws" >"$sandbox/test.log" 2>&1 ||
             { cat "$sandbox/test.log"; exit 1; }
-        tail -n 1 "$sandbox/test.log" | sed 's/^/  test_workspace.py:/'
+        tail -n 1 "$sandbox/test.log" | sed 's/^/  devops-test:/'
     ) || rc=$?
-    rm -rf "$sandbox"
     return $rc
 }
 
@@ -183,6 +231,7 @@ step "actionlint"         actionlint
 step "compile"            compile_all
 step "guard-hook tests"   guard_hook_tests
 step "wt suite"           wt_suite
+step "package"            package
 step "integration"        integration
 
 total=$((passed + ${#failed[@]}))

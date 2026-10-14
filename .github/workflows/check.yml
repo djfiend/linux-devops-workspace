@@ -40,8 +40,11 @@ jobs:
         with:
           version: "0.12.13"
           enable-cache: true
-          # Tool pins (ruff, shellcheck-py, actionlint-py) live in check.sh; bumping them rotates the cache.
-          cache-dependency-glob: scripts/check.sh
+          # Tool pins (ruff, shellcheck-py, actionlint-py) live in check.sh and the build
+          # backend in pyproject.toml; bumping either rotates the cache.
+          cache-dependency-glob: |
+            scripts/check.sh
+            pyproject.toml
 
       - name: Run gate
         run: scripts/check.sh
