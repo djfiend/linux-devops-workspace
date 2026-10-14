@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# wt.sh — git worktree helper: one worktree per unit of work, inside the repo.
+# wt — git worktree helper: one worktree per unit of work, inside the repo.
 #
-#   wt.sh new <type>/<description> [--base <branch>]   create worktree + branch, print its path
-#   wt.sh status [--strict] [--all | <scan-root>]       what's in flight in THIS repo; --all: every repo under
-#                                                       $WT_SCAN_ROOT (default ~/devops/dev); <scan-root>: every
-#                                                       repo under that path. --strict exits 1 if anything is flagged.
-#                                                       Read-only: never prunes, locks, or removes anything
-#   wt.sh path <type>/<description>                     print a worktree's path
-#   wt.sh rm <type>/<description | slug>                remove a clean worktree and its merged branch; given a
-#                                                       full <type>/<description> with no worktree, removes
-#                                                       just the merged branch
+# Shipped in the devops-workspace package (linux-devops-workspace repo) and run by the `wt`
+# console script (devops_workspace/wt/__init__.py), which execs bash on this file. Tests:
+# tests/wt/test_wt.sh. Library references below (agents/README.md, GOVERNANCE.md) are in
+# djfiend/library, which defines the multi-agent rules this tool implements.
+#
+#   wt new <type>/<description> [--base <branch>]   create worktree + branch, print its path
+#   wt status [--strict] [--all | <scan-root>]       what's in flight in THIS repo; --all: every repo under
+#                                                    $WT_SCAN_ROOT (default ~/devops/dev); <scan-root>: every
+#                                                    repo under that path. --strict exits 1 if anything is flagged.
+#                                                    Read-only: never prunes, locks, or removes anything
+#   wt path <type>/<description>                     print a worktree's path
+#   wt rm <type>/<description | slug>                remove a clean worktree and its merged branch; given a
+#                                                    full <type>/<description> with no worktree, removes
+#                                                    just the merged branch
 #
 # Worktrees live in <repo>/.worktrees/<type>-<description>/ (must be git-ignored).
 # Repo-agnostic: works in any git repo whose main checkout is a normal (non-bare) clone.
@@ -81,16 +86,16 @@ drop_branch() {
 
 usage() {
   cat <<'USAGE'
-wt.sh — git worktree helper: one worktree per unit of work, inside the repo.
+wt — git worktree helper: one worktree per unit of work, inside the repo.
 
-  wt.sh new <type>/<description> [--base <branch>]   create worktree + branch, print its path
-  wt.sh status [--strict] [--all | <scan-root>]       what's in flight in THIS repo; --all: every repo under
-                                                      $WT_SCAN_ROOT (default ~/devops/dev); <scan-root>: every
-                                                      repo under that path. --strict exits 1 if anything is flagged
-  wt.sh path <type>/<description>                     print a worktree's path
-  wt.sh rm <type>/<description | slug>                remove a clean worktree and its merged branch; given a
-                                                      full <type>/<description> with no worktree, removes
-                                                      just the merged branch
+  wt new <type>/<description> [--base <branch>]   create worktree + branch, print its path
+  wt status [--strict] [--all | <scan-root>]       what's in flight in THIS repo; --all: every repo under
+                                                   $WT_SCAN_ROOT (default ~/devops/dev); <scan-root>: every
+                                                   repo under that path. --strict exits 1 if anything is flagged
+  wt path <type>/<description>                     print a worktree's path
+  wt rm <type>/<description | slug>                remove a clean worktree and its merged branch; given a
+                                                   full <type>/<description> with no worktree, removes
+                                                   just the merged branch
 
 Worktrees live in <repo>/.worktrees/<type>-<description>/ (must be git-ignored) and use absolute
 paths, so a worktree only resolves from the environment that created it. See agents/README.md.
@@ -107,7 +112,7 @@ main_root() {
 
 cmd_new() {
   local name=${1:-} base=main
-  [[ -n $name ]] || die "usage: wt.sh new <type>/<description> [--base <branch>]"
+  [[ -n $name ]] || die "usage: wt new <type>/<description> [--base <branch>]"
   shift
   while [[ $# -gt 0 ]]; do
     case $1 in
@@ -135,14 +140,14 @@ cmd_new() {
 }
 
 cmd_path() {
-  local name=${1:?usage: wt.sh path <type>/<description>}
+  local name=${1:?usage: wt path <type>/<description>}
   local p; p="$(main_root)/.worktrees/${name//\//-}"
   [[ -d $p ]] || die "no such worktree: $p"
   echo "$p"
 }
 
 cmd_rm() {
-  local name=${1:?usage: wt.sh rm <type>/<description | slug>}
+  local name=${1:?usage: wt rm <type>/<description | slug>}
   local root path branch base
   root=$(main_root)
   base=$(base_branch "$root")
@@ -212,7 +217,7 @@ report_repo() {
             fi
             (( age < stale )) || { mark+="  STALE(${age}d)"; bad=1; }
             if [[ $ahead == 0 && -n $wbranch ]] && is_merged "$repo" "$base" "$wbranch"; then
-              mark+="  MERGED -> wt.sh rm $wbranch"; bad=1
+              mark+="  MERGED -> wt rm $wbranch"; bad=1
             fi
             ISSUES=$((ISSUES + bad))
             printf '    worktree %-34s %-38s +%s vs %s%s\n' "${wpath#"$repo"/}" "${wbranch:-(detached)}" "$ahead" "$base" "$mark"
@@ -236,7 +241,7 @@ report_repo() {
       printf '    parked   %-34s %-38s +%s vs %s  (no worktree)\n' "-" "$b" "$ahead" "$base"
       ISSUES=$((ISSUES + 1))
     elif is_merged "$repo" "$base" "$b"; then
-      printf '    merged   %-34s %-38s +0 vs %s  (no worktree; remove: wt.sh rm %s)\n' "-" "$b" "$base" "$b"
+      printf '    merged   %-34s %-38s +0 vs %s  (no worktree; remove: wt rm %s)\n' "-" "$b" "$base" "$b"
       ISSUES=$((ISSUES + 1))
     fi
   done < <(gitq -C "$repo" for-each-ref --format='%(refname:short)' refs/heads)

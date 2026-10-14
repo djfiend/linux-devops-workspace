@@ -28,6 +28,7 @@ devops-init = "devops_workspace.cli.init_workspace:main"
 devops-new = "devops_workspace.cli.new_project:main"
 devops-test = "devops_workspace.cli.test_workspace:main"
 devops-list = "devops_workspace.cli.list_projects:main"
+wt = "devops_workspace.wt:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/devops_workspace"]

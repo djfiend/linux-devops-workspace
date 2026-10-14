@@ -7,11 +7,12 @@
 # Steps (all run; the summary lists every failure):
 #   1. ruff check            lint, explicit rule set in pyproject.toml [tool.ruff]
 #   2. ruff format --check   formatting
-#   3. shellcheck            shell scripts under scripts/
+#   3. shellcheck            shell scripts: scripts/, wt (src/devops_workspace/wt/), tests/wt/
 #   4. actionlint            GitHub Actions workflows (.github/workflows/)
 #   5. compile               every .py compiles under the running Python (no byte-code written)
 #   6. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
-#   7. integration           init_workspace → new_project (every type, plus --initial-commit
+#   7. wt suite              tests/wt/test_wt.sh (throwaway repos, isolated HOME)
+#   8. integration           init_workspace → new_project (every type, plus --initial-commit
 #                            identity checks) → test_workspace,
 #                            in a throwaway HOME; the real ~/devops is never touched
 #
@@ -131,6 +132,15 @@ identity_checks() {
     echo "  new_project.py --initial-commit, no identity: skipped with warning"
 }
 
+wt_suite() {
+    # Prints every check; keep the gate output short: failures plus the summary line.
+    local out rc=0
+    out="$(bash tests/wt/test_wt.sh 2>&1)" || rc=$?
+    grep -E "^  FAIL|^        " <<<"$out" || true
+    tail -n 1 <<<"$out" | sed "s/^/  /"
+    return $rc
+}
+
 integration() {
     # Full bootstrap in a sandbox: HOME and the workspace both live in a temp dir.
     local sandbox ws rc=0
@@ -168,10 +178,11 @@ printf '%scheck.sh%s — %s @ %s\n' "$BOLD" "$RESET" "$(basename "$REPO_ROOT")" 
 step "python >= 3.10"     python_floor
 step "ruff check"         ruff check --no-cache .
 step "ruff format"        ruff format --no-cache --check .
-step "shellcheck"         shellcheck scripts/*.sh
+step "shellcheck"         shellcheck scripts/*.sh src/devops_workspace/wt/wt.sh tests/wt/*.sh
 step "actionlint"         actionlint
 step "compile"            compile_all
 step "guard-hook tests"   guard_hook_tests
+step "wt suite"           wt_suite
 step "integration"        integration
 
 total=$((passed + ${#failed[@]}))

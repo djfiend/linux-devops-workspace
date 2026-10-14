@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# test_wt.sh — regression suite for scripts/wt.sh.
+# test_wt.sh — regression suite for wt (src/devops_workspace/wt/wt.sh).
 #
-#   scripts/tests/test_wt.sh                 test the wt.sh next to this suite
-#   WT=/path/to/wt.sh scripts/tests/test_wt.sh   test another copy (e.g. an older version, for before/after)
-#   KEEP=1 scripts/tests/test_wt.sh          keep the scratch directory for inspection
+#   tests/wt/test_wt.sh                      test the wt.sh in this source tree
+#   WT=/path/to/wt.sh tests/wt/test_wt.sh    test another copy (e.g. an older version, for before/after)
+#   KEEP=1 tests/wt/test_wt.sh               keep the scratch directory for inspection
 #
 # Everything runs in throwaway repos under a fresh mktemp directory with an isolated HOME and git
 # config. It never touches the repo it lives in. Exit 0 = all checks passed, 1 = at least one failed.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-WT=$(realpath "${WT:-$HERE/../wt.sh}")
+WT=$(realpath "${WT:-$HERE/../../src/devops_workspace/wt/wt.sh}")
 [[ -f $WT ]] || { echo "wt.sh not found: $WT" >&2; exit 2; }
 
 T=$(mktemp -d "${TMPDIR:-/tmp}/wt-test.XXXXXX")
@@ -30,12 +30,13 @@ PASS=0 FAIL=0 SKIP=0 OUT="" RC=0
 run()   { OUT=$("$@" 2>&1); RC=$?; }                         # run a command, capture output + rc
 wt()    { local d=$1; shift; (cd "$d" && bash "$WT" "$@"); }  # run wt.sh from inside directory $1
 pass()  { PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; }
-fail()  { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; printf '        rc=%s output:\n%s\n' "$RC" "$(sed 's/^/        | /' <<<"$OUT")"; }
+fail()  { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; printf '        rc=%s output:\n' "$RC"
+          local l; while IFS= read -r l; do printf '        | %s\n' "$l"; done <<<"$OUT"; }
 skip()  { SKIP=$((SKIP + 1)); printf '  skip  %s\n' "$1"; }
-rc_is() { [[ $RC == "$2" ]] && pass "$1" || fail "$1 (expected rc=$2)"; }
-rc_not0() { [[ $RC != 0 ]] && pass "$1" || fail "$1 (expected non-zero rc)"; }
-has()   { grep -qF -- "$2" <<<"$OUT" && pass "$1" || fail "$1 (missing: $2)"; }
-hasnt() { ! grep -qF -- "$2" <<<"$OUT" && pass "$1" || fail "$1 (unexpected: $2)"; }
+rc_is() { if [[ $RC == "$2" ]]; then pass "$1"; else fail "$1 (expected rc=$2)"; fi; }
+rc_not0() { if [[ $RC != 0 ]]; then pass "$1"; else fail "$1 (expected non-zero rc)"; fi; }
+has()   { if grep -qF -- "$2" <<<"$OUT"; then pass "$1"; else fail "$1 (missing: $2)"; fi; }
+hasnt() { if ! grep -qF -- "$2" <<<"$OUT"; then pass "$1"; else fail "$1 (unexpected: $2)"; fi; }
 check() { local d=$1; shift; if "$@"; then pass "$d"; else fail "$d"; fi; }
 section() { printf '\n== %s\n' "$1"; }
 
@@ -95,9 +96,9 @@ run wt "$R" status --strict;         rc_is "parked branch: --strict exits 1" 1; 
 section "status: merged detection (--no-ff) and the fast-forward blind spot"
 R=$T/r-merge; mkrepo "$R"
 wt "$R" new add/done >/dev/null 2>&1; commit_in "$R/.worktrees/add-done" d1; merge_noff "$R" add/done
-run wt "$R" status --strict;         rc_is "merged worktree: --strict exits 1" 1; has "merged worktree flagged" "MERGED -> wt.sh rm add/done"
+run wt "$R" status --strict;         rc_is "merged worktree: --strict exits 1" 1; has "merged worktree flagged" "MERGED -> wt rm add/done"
 git -C "$R" branch add/nowt; git -C "$R" switch -q add/nowt; commit_in "$R" n1; git -C "$R" switch -q main; merge_noff "$R" add/nowt
-run wt "$R" status;                  has "merged branch without worktree reported" "remove: wt.sh rm add/nowt"
+run wt "$R" status;                  has "merged branch without worktree reported" "remove: wt rm add/nowt"
 R=$T/r-ff; mkrepo "$R"
 git -C "$R" branch add/ff; git -C "$R" switch -q add/ff; commit_in "$R" ff1; git -C "$R" switch -q main; git -C "$R" merge -q --ff-only add/ff
 run wt "$R" status --strict;         rc_is "ff-merged branch is invisible (documented limit, unchanged)" 0
@@ -199,7 +200,7 @@ wt "$R" new add/merged >/dev/null 2>&1; commit_in "$R/.worktrees/add-merged" mg;
 wt "$R" new add/unreach >/dev/null 2>&1; rm -rf "$R/.worktrees/add-unreach"
 git -C "$R" branch park/one; git -C "$R" switch -q park/one; commit_in "$R" p1; git -C "$R" switch -q main
 run wt "$R" status;                  rc_is "plain status exits 0" 0
-for want in "add/clean" "DIRTY(1)" "STALE(9d)" "MERGED -> wt.sh rm add/merged" "UNREACHABLE(missing" "park/one"; do
+for want in "add/clean" "DIRTY(1)" "STALE(9d)" "MERGED -> wt rm add/merged" "UNREACHABLE(missing" "park/one"; do
   has "row present: $want" "$want"
 done
 check "clean row carries no flag" bash -c "grep 'add/clean' <<<\"\$0\" | grep -qv -e DIRTY -e STALE -e MERGED -e UNREACHABLE" "$OUT"
