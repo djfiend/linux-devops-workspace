@@ -147,7 +147,7 @@ def sync_file(path: Path, content: str, dry_run: bool = False) -> bool:
 
     Unlike ensure_file(), this does NOT preserve user edits — it's for
     tool-generated/informational files (e.g. the workspace root README) that
-    should stay in sync with the source of truth on every init_workspace.py
+    should stay in sync with the source of truth on every devops-init
     run.
     Returns True if the file was (or would be) written.
     """

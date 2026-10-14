@@ -1,6 +1,6 @@
 """
-list_projects.py
-----------------
+devops-list (devops_workspace.cli.list_projects)
+------------------------------------------------
 Lists all projects in the workspace with status information.
 
 Usage:

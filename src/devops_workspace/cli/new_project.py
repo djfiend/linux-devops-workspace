@@ -1,6 +1,6 @@
 """
-new_project.py
---------------
+devops-new (devops_workspace.cli.new_project)
+---------------------------------------------
 Scaffold a new project from a workspace template.
 
 Usage:

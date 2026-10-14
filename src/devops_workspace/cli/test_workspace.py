@@ -1,6 +1,6 @@
 """
-test_workspace.py
------------------
+devops-test (devops_workspace.cli.test_workspace)
+-------------------------------------------------
 Read-only validation of the DevOps workspace layout and tooling.
 No changes are made. Exits 1 on failure — usable in CI. This is the
 validation suite for the workspace layout, not a Python unit test file;
