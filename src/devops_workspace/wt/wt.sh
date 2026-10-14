@@ -12,6 +12,8 @@
 #                                                    repo under that path. --strict exits 1 if anything is flagged.
 #                                                    Read-only: never prunes, locks, or removes anything
 #   wt path <type>/<description>                     print a worktree's path
+#   wt doctor [<repo-path>]                          check this repo against the multi-agent-ready
+#                                                    contract; exit 1 if a MUST fails. Read-only
 #   wt rm [--unlock] <type>/<description | slug>     remove a clean worktree and its merged branch; given a
 #                                                    full <type>/<description> with no worktree, removes
 #                                                    just the merged branch. --unlock: also remove a
@@ -41,11 +43,28 @@ die() { echo "wt: $*" >&2; exit 1; }
 gitq() { GIT_OPTIONAL_LOCKS=0 git "$@"; }   # never take .git/index.lock for read-only queries
 ISSUES=0                                      # things `status` flagged; drives `status --strict`
 
-# Integration branch of the repo at $1: origin's default branch if known, else main; falls back to
-# whatever the main checkout is on if that branch does not exist locally.
+# Days without a commit before a worktree is STALE: $WT_STALE_DAYS, else wt.staleDays, else 7.
+stale_days() { local d; d=$(wtconfig "$1" wt.staleDays); echo "${WT_STALE_DAYS:-${d:-7}}"; }
+
+# foreign_refs <repo>: one line per ref namespace outside git's standard ones (contract C9.3), e.g.
+# "refs/codex/ (3 refs)". Written by other tools; reported for information, never counted by --strict.
+foreign_refs() {
+  gitq -C "$1" for-each-ref --format='%(refname)' \
+    | grep -vE '^refs/(heads|remotes|tags|stash|notes|replace|bisect|worktree|rewritten|prefetch)(/|$)' \
+    | awk -F/ '{ n[$1 "/" $2 "/"]++ } END { for (k in n) printf "%s (%d ref%s)\n", k, n[k], (n[k] == 1 ? "" : "s") }' \
+    | sort || true
+}
+
+# wtconfig <repo> <key>: a value from the repo's tracked .wtconfig (git-config syntax), or empty.
+wtconfig() { [[ -f $1/.wtconfig ]] && git config -f "$1/.wtconfig" --get "$2" 2>/dev/null || true; }
+
+# Integration branch of the repo at $1 (contract C2.1): wt.base from .wtconfig; else origin's default
+# branch if known; else main. Falls back to whatever the main checkout is on if that branch does not
+# exist locally.
 base_branch() {
   local repo=$1 base
-  base=$(gitq -C "$repo" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)
+  base=$(wtconfig "$repo" wt.base)
+  [[ -n $base ]] || base=$(gitq -C "$repo" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)
   [[ -n $base ]] || base=main
   gitq -C "$repo" rev-parse --verify -q "$base" >/dev/null 2>&1 || base=$(gitq -C "$repo" branch --show-current)
   echo "$base"
@@ -95,6 +114,8 @@ wt — git worktree helper: one worktree per unit of work, inside the repo.
                                                    $WT_SCAN_ROOT (default ~/devops/dev); <scan-root>: every
                                                    repo under that path. --strict exits 1 if anything is flagged
   wt path <type>/<description>                     print a worktree's path
+  wt doctor [<repo-path>]                          check this repo against the multi-agent-ready
+                                                   contract; exit 1 if a MUST fails. Read-only
   wt rm [--unlock] <type>/<description | slug>     remove a clean worktree and its merged branch; given a
                                                    full <type>/<description> with no worktree, removes
                                                    just the merged branch. --unlock: also remove a
@@ -115,7 +136,7 @@ main_root() {
 }
 
 cmd_new() {
-  local name=${1:-} base=main
+  local name=${1:-} base=""
   [[ -n $name ]] || die "usage: wt new <type>/<description> [--base <branch>]"
   shift
   while [[ $# -gt 0 ]]; do
@@ -129,6 +150,7 @@ cmd_new() {
 
   local root slug path
   root=$(main_root)
+  [[ -n $base ]] || base=$(base_branch "$root")
   slug=${name//\//-}
   path="$root/.worktrees/$slug"
   [[ ! -e $path ]] || die "already exists: $path"
@@ -312,6 +334,10 @@ report_repo() {
       ISSUES=$((ISSUES + 1))
     fi
   done < <(gitq -C "$repo" for-each-ref --format='%(refname:short)' refs/heads)
+  local ns
+  while IFS= read -r ns; do
+    [[ -z $ns ]] || printf '    refs     %s  — written by another tool; information only (not counted by --strict)\n' "$ns"
+  done < <(foreign_refs "$repo")
   return 0
 }
 
@@ -333,12 +359,12 @@ cmd_status() {
     local common
     common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
       || die "not inside a git repository — run from a repo, pass a path, or use --all"
-    report_repo "$(dirname "$common")" "${WT_STALE_DAYS:-7}" "$now"
+    report_repo "$(dirname "$common")" "$(stale_days "$(dirname "$common")")" "$now"
   else
     local scan=${target:-${WT_SCAN_ROOT:-$HOME/devops/dev}} g
     [[ -d $scan ]] || die "scan root not found: $scan (pass a path or set WT_SCAN_ROOT)"
     while IFS= read -r g; do
-      report_repo "$(dirname "$g")" "${WT_STALE_DAYS:-7}" "$now"
+      report_repo "$(dirname "$g")" "$(stale_days "$(dirname "$g")")" "$now"
     done < <(find "$scan" -maxdepth 5 \( -name node_modules -o -name .worktrees \) -prune -o -type d -name .git -print 2>/dev/null | sort)
   fi
   if (( strict )); then
@@ -351,7 +377,131 @@ cmd_status() {
   return 0
 }
 
+# ---------------------------------------------------------------------------------------------
+# doctor: the machine-checkable part of the multi-agent-ready contract (library
+# plans/multi-agent-workflows/multi-agent-ready-contract.md § Machine checks). Read-only.
+# FAIL = a MUST is not met (exit 1); warn = a SHOULD, or something to look at; info = never counts.
+D_FAIL=0 D_WARN=0
+d_ok()   { printf '  ok    %-6s %s\n' "$1" "$2"; }
+d_fail() { printf '  FAIL  %-6s %s\n' "$1" "$2"; D_FAIL=$((D_FAIL + 1)); }
+d_warn() { printf '  warn  %-6s %s\n' "$1" "$2"; D_WARN=$((D_WARN + 1)); }
+d_info() { printf '  info  %-6s %s\n' "$1" "$2"; }
+
+cmd_doctor() {
+  local repo
+  if [[ $# -gt 0 ]]; then
+    [[ $# -eq 1 ]] || die "usage: wt doctor [<repo-path>]"
+    [[ -d $1 ]] || die "not a directory: $1"
+    repo=$(cd "$1" && main_root)
+  else
+    repo=$(main_root)
+  fi
+  D_FAIL=0 D_WARN=0
+  printf 'wt doctor — %s\n' "$repo"
+
+  # C1.1 / C1.2 — AGENTS.md and its required sections (heading text contains the section name).
+  local agents=$repo/AGENTS.md sec headings
+  if [[ -f $agents ]]; then
+    d_ok C1.1 "AGENTS.md present"
+    headings=$(grep -E '^#{2,} ' "$agents" | tr '[:upper:]' '[:lower:]')
+    for sec in "What this repo is" "Commands" "Conventions" "Multi-agent operation" "Approval boundaries" "When you finish"; do
+      if grep -qF -- "$(tr '[:upper:]' '[:lower:]' <<<"$sec")" <<<"$headings"; then
+        d_ok C1.2 "AGENTS.md section: $sec"
+      else
+        d_fail C1.2 "AGENTS.md has no '## $sec' section"
+      fi
+    done
+  else
+    d_fail C1.1 "AGENTS.md missing at the repo root"
+  fi
+
+  # C1.3 — tool-specific instruction files, where present, point at AGENTS.md.
+  local f found=0
+  for f in CLAUDE.md GEMINI.md .github/copilot-instructions.md .clinerules .gemini/settings.json; do
+    [[ -e $repo/$f ]] || continue
+    found=1
+    if grep -qF AGENTS.md "$repo/$f"; then d_ok C1.3 "$f points at AGENTS.md"
+    else d_fail C1.3 "$f does not point at AGENTS.md"; fi
+  done
+  (( found )) || d_info C1.3 "no tool-specific instruction files (CLAUDE.md, .clinerules, …)"
+
+  # C2.1 / C5.1 — .wtconfig declares the base branch and the gate.
+  local cfg=$repo/.wtconfig base gate cur
+  if [[ -f $cfg ]]; then
+    d_ok C2.1 ".wtconfig present"
+    base=$(git config -f "$cfg" --get wt.base || true)
+    if [[ -n $base ]]; then
+      d_ok C2.1 "wt.base = $base"
+    else
+      d_fail C2.1 "wt.base not set in .wtconfig"
+    fi
+    gate=$(git config -f "$cfg" --get wt.gate || true)
+    if [[ -z $gate ]]; then
+      d_fail C5.1 "wt.gate not set in .wtconfig"
+    else
+      local exe=${gate%% *}
+      if [[ $exe == */* && ! -e $repo/$exe ]]; then
+        d_warn C5.1 "wt.gate = $gate — but $exe does not exist (declared ahead of the gate?)"
+      elif [[ $exe == */* && ! -x $repo/$exe ]]; then
+        d_fail C5.1 "wt.gate = $gate — $exe is not executable"
+      else
+        d_ok C5.1 "wt.gate = $gate"
+      fi
+      if [[ -f $agents ]] && ! grep -qF -- "$exe" "$agents"; then
+        d_warn C5.1 "AGENTS.md does not mention the gate ($exe)"
+      fi
+    fi
+  else
+    d_fail C2.1 ".wtconfig missing (declares wt.base and wt.gate)"
+    d_fail C5.1 "no gate declared (wt.gate in .wtconfig)"
+  fi
+  base=$(base_branch "$repo")
+  if gitq -C "$repo" rev-parse --verify -q "refs/heads/$base" >/dev/null; then
+    d_ok C2.1 "base branch '$base' exists"
+  else
+    d_fail C2.1 "base branch '$base' does not exist locally"
+  fi
+  cur=$(gitq -C "$repo" branch --show-current)
+  if [[ $cur == "$base" ]]; then d_ok C2.1 "main checkout is on '$base'"
+  else d_fail C2.1 "main checkout is on '${cur:-(detached)}', not '$base'"; fi
+
+  # C2.3 — --no-ff merges. A fast-forward leaves no trace, so this can only be a hint.
+  local direct
+  direct=$(gitq -C "$repo" rev-list --count --first-parent --no-merges --since=30.days "$base" 2>/dev/null || echo 0)
+  if (( direct > 0 )); then
+    d_info C2.3 "$direct non-merge commit(s) on '$base' in 30 days — fine for direct edits; a fast-forwarded topic branch looks the same"
+  else
+    d_ok C2.3 "no non-merge commits on '$base' in 30 days"
+  fi
+
+  # C3.1 / C8.3 — ignore rules.
+  if gitq -C "$repo" check-ignore -q .worktrees/x; then d_ok C3.1 ".worktrees/ is git-ignored"
+  else d_fail C3.1 ".worktrees/ is not git-ignored"; fi
+  if gitq -C "$repo" check-ignore -q .claude/settings.local.json; then d_ok C8.3 ".claude/settings.local.json is git-ignored"
+  else d_fail C8.3 ".claude/settings.local.json is not git-ignored"; fi
+
+  # C10.1 — enforcement where the tool supports it (Claude Code).
+  if [[ -f $repo/.claude/settings.json ]]; then d_ok C10.1 ".claude/settings.json present"
+  else d_warn C10.1 ".claude/settings.json missing (Claude Code deny/ask rules)"; fi
+
+  # C9.3 — refs written by other tools: information only.
+  local ns
+  while IFS= read -r ns; do
+    [[ -n $ns ]] && d_info C9.3 "foreign refs: $ns"
+  done < <(foreign_refs "$repo")
+
+  # C6 — leftovers (in-flight work is normal mid-task, so this warns rather than fails).
+  ISSUES=0
+  report_repo "$repo" "$(stale_days "$repo")" "$(date +%s)" >/dev/null
+  if (( ISSUES == 0 )); then d_ok C6 "wt status --strict is clean"
+  else d_warn C6 "wt status flags $ISSUES item(s) — run: wt status"; fi
+
+  printf 'wt doctor: %d failed, %d warning(s)\n' "$D_FAIL" "$D_WARN"
+  (( D_FAIL == 0 ))
+}
+
 case ${1:-} in
+  doctor) shift; cmd_doctor "$@" ;;
   new)    shift; cmd_new "$@" ;;
   status) shift; cmd_status "$@" ;;
   path)   shift; cmd_path "$@" ;;

@@ -171,6 +171,68 @@ rm -rf "$R/.worktrees/add-far"
 run wt "$R" status;                  has "missing everywhere: hint says remove where it lives" "MERGED -> remove it from the environment that has its directory"
 
 # ---------------------------------------------------------------------------------------------
+section ".wtconfig: wt.base and wt.staleDays (contract C2.1)"
+R=$T/r-cfg; mkrepo "$R"; git -C "$R" branch trunk; git -C "$R" switch -q trunk
+printf '[wt]\n\tbase = trunk\n\tstaleDays = 3\n' > "$R/.wtconfig"
+git -C "$R" add .wtconfig; git -C "$R" commit -qm cfg
+run wt "$R" new add/cfg;             rc_is "new without --base succeeds" 0
+check "new branches from wt.base, not main" bash -c "[ \"\$(git -C '$R' rev-parse add/cfg)\" = \"\$(git -C '$R' rev-parse trunk)\" ]"
+run wt "$R" status;                  has "status measures against wt.base" "vs trunk"
+GIT_COMMITTER_DATE="$(date -d '5 days ago' -R)" git -C "$R/.worktrees/add-cfg" commit -q --allow-empty -m old
+run wt "$R" status;                  has "wt.staleDays = 3 flags a 5-day-old worktree" "STALE(5d)"
+WT_STALE_DAYS=9 run wt "$R" status;  hasnt "WT_STALE_DAYS overrides wt.staleDays" "STALE("
+
+# ---------------------------------------------------------------------------------------------
+section "foreign refs (contract C9.3): reported, never counted"
+R=$T/r-refs; mkrepo "$R"
+git -C "$R" update-ref refs/codex/turn-diffs/a HEAD; git -C "$R" update-ref refs/codex/turn-diffs/b HEAD
+git -C "$R" update-ref refs/notes/commits HEAD
+run wt "$R" status --strict;         rc_is "foreign refs do not fail --strict" 0
+has "namespace reported with a count" "refs/codex/ (2 refs)"
+hasnt "git-standard namespaces not reported" "refs/notes/"
+
+# ---------------------------------------------------------------------------------------------
+section "doctor"
+# mkcompliant <dir>: a repo that meets every MUST the doctor checks.
+mkcompliant() {
+  mkrepo "$1"
+  printf '.worktrees/\n.claude/settings.local.json\n' > "$1/.gitignore"
+  # shellcheck disable=SC2016  # literal backticks: Markdown inline code, not a substitution
+  printf '# AGENTS.md\n## What this repo is\n## Commands\nGate: `scripts/check.sh`\n## Conventions\n## Multi-agent operation\n## Approval boundaries\n## When you finish\n' > "$1/AGENTS.md"
+  printf '@AGENTS.md\n' > "$1/CLAUDE.md"
+  mkdir -p "$1/scripts" "$1/.claude"; printf '#!/bin/sh\nexit 0\n' > "$1/scripts/check.sh"; chmod +x "$1/scripts/check.sh"
+  printf '{}\n' > "$1/.claude/settings.json"
+  printf '[wt]\n\tbase = main\n\tgate = scripts/check.sh\n' > "$1/.wtconfig"
+  git -C "$1" add -A && git -C "$1" commit -qm compliant
+}
+R=$T/r-doc; mkcompliant "$R"
+run wt "$R" doctor;                  rc_is "compliant repo: exit 0" 0; has "...summary" "0 failed, 0 warning(s)"
+hasnt "...no FAIL lines" "FAIL"
+run wt "$R/.claude" doctor;          rc_is "runs from a subdirectory" 0
+run wt "$T" doctor "$R";             rc_is "takes a repo path" 0
+git -C "$R" update-ref refs/codex/x HEAD
+run wt "$R" doctor;                  rc_is "foreign refs: still exit 0" 0; has "...reported as info" "info  C9.3   foreign refs: refs/codex/"
+wt "$R" new add/inflight >/dev/null 2>&1; echo d > "$R/.worktrees/add-inflight/d"
+run wt "$R" doctor;                  rc_is "in-flight work: warn, not fail" 0; has "...C6 warning" "warn  C6"
+R=$T/r-doc2; mkcompliant "$R"
+git -C "$R" switch -q -c topic
+run wt "$R" doctor;                  rc_is "main checkout off base: exit 1" 1; has "...says so" "main checkout is on 'topic', not 'main'"
+git -C "$R" switch -q main
+sed -i '/Approval boundaries/d' "$R/AGENTS.md"; printf 'see the docs\n' > "$R/CLAUDE.md"
+run wt "$R" doctor;                  rc_is "missing section + bad redirect: exit 1" 1
+has "...missing section named" "no '## Approval boundaries' section"; has "...bad redirect named" "CLAUDE.md does not point at AGENTS.md"
+R=$T/r-doc3; mkcompliant "$R"
+printf '[wt]\n\tbase = main\n\tgate = scripts/later.sh\n' > "$R/.wtconfig"
+run wt "$R" doctor;                  rc_is "gate declared ahead of its script: warn only" 0; has "...warns" "does not exist"
+chmod -x "$R/scripts/check.sh"; printf '[wt]\n\tbase = main\n\tgate = scripts/check.sh\n' > "$R/.wtconfig"
+run wt "$R" doctor;                  rc_is "gate not executable: exit 1" 1; has "...says so" "is not executable"
+R=$T/r-doc4; mkrepo "$R"
+run wt "$R" doctor;                  rc_is "bare repo (no contract files): exit 1" 1
+for want in "AGENTS.md missing" ".wtconfig missing" "no gate declared" ".claude/settings.local.json is not git-ignored" "warn  C10.1"; do
+  has "...reports: $want" "$want"
+done
+
+# ---------------------------------------------------------------------------------------------
 section "argument handling"
 run wt "$T" status;                  rc_not0 "status outside a repo errors"; has "...with a helpful message" "not inside a git repository"
 run wt "$R" status --all "$T";       rc_not0 "--all with a scan-root errors"
