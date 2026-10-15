@@ -834,6 +834,13 @@ rm requirements.txt
 
 ---
 
+Workspace model v4.0.1 — `wt rm` accepts any merged branch name with no worktree
+(single-word ones such as `dev` too), so every `wt status` removal hint is a
+command `rm` accepts; `wt doctor` checks the script of an interpreter-run gate
+(`python3 scripts/x.py`); `wt rm` refuses an unmerged worktree *before* removing
+anything (it used to remove the directory and keep the branch). Install/migration
+docs use one command per block.
+
 Workspace model v4.0 — the toolkit is a Python package (`devops-workspace`, src
 layout, hatchling) installed with `uv tool install` from a release tag, with console
 scripts `devops-init`, `devops-new`, `devops-test`, `devops-list` and `wt` (moved in

@@ -188,7 +188,7 @@ but ahead/behind counts are current.
 wt new <type>/<description> [--base <branch>]   # worktree + topic branch under .worktrees/
 wt status [--strict] [--all | <scan-root>]       # what's in flight; --strict exits 1 if anything is flagged
 wt path <type>/<description>                     # print a worktree's path
-wt rm [--unlock] <type>/<description | slug>     # remove a clean worktree + its merged branch
+wt rm [--unlock] <type>/<description | slug>     # remove a clean worktree + its merged branch (or a merged branch by name)
 wt doctor [<repo-path>]                          # check a repo against the multi-agent-ready contract
 wt --version
 ```
