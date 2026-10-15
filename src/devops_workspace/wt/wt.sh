@@ -34,7 +34,8 @@
 # --strict — its cleanliness cannot be verified from here. `status` never prunes it: `git worktree
 # prune` from a non-originating environment would drop another environment's live worktree.
 #
-# Never forces anything: `rm` refuses on a dirty worktree or an unmerged branch, and only ever uses
+# Never forces anything: `rm` refuses on a dirty worktree or an unmerged branch — before touching
+# either, so a refusal leaves the directory and the branch exactly as they were — and only ever uses
 # `git branch -d`. Removal is human-initiated (GOVERNANCE.md Rule 13): run it yourself, or approve it
 # at the agent harness prompt; an agent that is not approved lists the leftovers under "Pending cleanup".
 set -euo pipefail
@@ -208,6 +209,20 @@ cmd_rm() {
     if [[ -n $(GIT_OPTIONAL_LOCKS=0 git --git-dir="$admin" --work-tree="$path" status --porcelain) ]]; then
       die "worktree not removed: uncommitted changes in $path — commit or discard them yourself (wt never forces)"
     fi
+    # 1b. Merged? Checked before anything is removed: a refusal must leave both the directory and the
+    #     branch in place (library audit 2026-10-14, finding 5). Same yardstick as drop_branch.
+    local tip what
+    if [[ -n $branch ]]; then
+      [[ $branch != "$base" ]] || die "worktree not removed: it has the base branch '$base' checked out"
+      tip=$(gitq -C "$root" rev-parse --verify -q "refs/heads/$branch") \
+        || die "worktree not removed: its branch '$branch' does not exist"
+      what="branch '$branch'"
+    else
+      tip=$(cat "$admin/HEAD")   # detached: its commit must already be on the base branch
+      what="its detached HEAD (${tip:0:7})"
+    fi
+    gitq -C "$root" merge-base --is-ancestor "$tip" "$base" \
+      || die "worktree not removed: $what is not merged into '$base' — merge it first, or ask the owner (wt never forces)"
     # 2. Locked? A lock means some session claimed it; removing it is a deliberate, owner-approved step.
     if [[ -f $admin/locked ]]; then
       was_locked=1
@@ -234,7 +249,7 @@ cmd_rm() {
     echo "wt: removed worktree $path" >&2
     if [[ -n $branch ]]; then
       drop_branch "$root" "$base" "$branch" \
-        || echo "wt: the branch is still unmerged — that is information, not an error to work around" >&2
+        || echo "wt: the branch was kept — that is information, not an error to work around" >&2
     fi
     return 0
   fi

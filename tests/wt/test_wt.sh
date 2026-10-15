@@ -115,9 +115,17 @@ wt "$R" new add/d >/dev/null 2>&1; echo x > "$R/.worktrees/add-d/x"
 run wt "$R" rm add/d;                rc_not0 "rm refuses a dirty worktree"; check "...dirty worktree kept" [ -d "$R/.worktrees/add-d" ]
 rm "$R/.worktrees/add-d/x"
 wt "$R" new add/u >/dev/null 2>&1; commit_in "$R/.worktrees/add-u" u1
-run wt "$R" rm add/u;                has "rm keeps an unmerged branch" "kept"
+run wt "$R" rm add/u;                rc_not0 "rm refuses an unmerged worktree (audit finding 5)"; has "...says why" "is not merged into 'main'"
+check "...unmerged worktree kept" [ -d "$R/.worktrees/add-u" ]
 check "...unmerged branch still exists" git -C "$R" rev-parse -q --verify refs/heads/add/u
-run wt "$R" rm add/u;                rc_not0 "rm of an unmerged branch with no worktree refuses (never -D)"
+check "...still registered" bash -c "git -C '$R' worktree list --porcelain | grep -q 'add-u'"
+git -C "$R" worktree add -q --detach "$R/.worktrees/det" add/u
+run wt "$R" rm det;                  rc_not0 "rm refuses a detached worktree whose commit is not on main"; check "...kept" [ -d "$R/.worktrees/det" ]
+git -C "$R" worktree add -q --detach "$R/.worktrees/det-ok" main
+run wt "$R" rm det-ok;               rc_is "rm removes a detached worktree whose commit is on main" 0
+git -C "$R" branch add/nwu; git -C "$R" switch -q add/nwu; commit_in "$R" nwu; git -C "$R" switch -q main
+run wt "$R" rm add/nwu;              rc_not0 "rm of an unmerged branch with no worktree refuses (never -D)"
+check "...unmerged branch kept" git -C "$R" rev-parse -q --verify refs/heads/add/nwu
 git -C "$R" branch add/bo; git -C "$R" switch -q add/bo; commit_in "$R" bo; git -C "$R" switch -q main; merge_noff "$R" add/bo
 run wt "$R" rm add/bo;               rc_is "rm merged branch with no worktree by full name" 0
 run wt "$R" rm nosuchslug;           rc_not0 "rm of a bare slug with no worktree errors"
@@ -182,9 +190,10 @@ has "...reports the re-link" "re-linked worktree registered as $T/env-a/repo/.wo
 check "...worktree removed" [ ! -d "$R/.worktrees/add-mv" ]
 check "...registration gone" bash -c "! git -C '$R' worktree list --porcelain | grep -q 'add-mv'"
 check "...merged branch removed" bash -c "! git -C '$R' rev-parse -q --verify refs/heads/add/mv >/dev/null"
-run wt "$R" rm add/keep;             rc_is "moved + unlocked + unmerged: worktree removed" 0
-has "...branch kept (unmerged)" "kept"
+run wt "$R" rm add/keep;             rc_not0 "moved + unmerged: rm refuses"; has "...says why" "is not merged into 'main'"
+check "...worktree directory kept" [ -d "$R/.worktrees/add-keep" ]
 check "...unmerged branch still exists" git -C "$R" rev-parse -q --verify refs/heads/add/keep
+check "...registration not re-linked by a refused rm" bash -c "git -C '$R' worktree list --porcelain | grep -q '$T/env-a/repo/.worktrees/add-keep'"
 rm "$R/.worktrees/add-dirty/dirt"
 R=$T/env-c/repo; mkdir -p "$T/env-c"; mkrepo "$R"
 wt "$R" new add/far >/dev/null 2>&1; commit_in "$R/.worktrees/add-far" f; merge_noff "$R" add/far
