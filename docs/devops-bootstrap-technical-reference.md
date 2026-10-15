@@ -3,7 +3,7 @@
 **Version:** 4.0 (Packaged Edition)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.10+, Git, Bash, uv, Linux  
-**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.0` (README § Install; upgrading from v3: `docs/migrating-to-v4.md`)
+**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.1` (README § Install; upgrading from v3: `docs/migrating-to-v4.md`)
 
 ---
 
@@ -664,7 +664,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
 # Install the toolkit (private repo: SSH key on GitHub, or HTTPS + gh auth setup-git)
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.0
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.1
 uv tool update-shell              # once, if ~/.local/bin is not on PATH
 
 devops-init
@@ -833,6 +833,13 @@ rm requirements.txt
 ```
 
 ---
+
+Workspace model v4.0.1 — `wt rm` accepts any merged branch name with no worktree
+(single-word ones such as `dev` too), so every `wt status` removal hint is a
+command `rm` accepts; `wt doctor` checks the script of an interpreter-run gate
+(`python3 scripts/x.py`); `wt rm` refuses an unmerged worktree *before* removing
+anything (it used to remove the directory and keep the branch). Install/migration
+docs use one command per block.
 
 Workspace model v4.0 — the toolkit is a Python package (`devops-workspace`, src
 layout, hatchling) installed with `uv tool install` from a release tag, with console

@@ -7,8 +7,9 @@
       "Bash(git log:*)",
       "Bash(git show:*)",
       "Bash(git worktree list:*)",
-      "Bash(python3 test_workspace.py:*)",
+      "Bash(devops-test:*)",
       "Bash(scripts/check.sh:*)",
+      "Bash(wt doctor:*)",
       "Bash(wt status:*)"
     ],
     "ask": [
