@@ -49,11 +49,11 @@ Run it under a specific interpreter with `PYTHON=python3.14 scripts/check.sh`. L
 
 ## Multi-agent operation
 
-This repo follows the multi-agent ready contract (`~/devops/dev/libraries/library/plans/multi-agent-workflows/multi-agent-ready-contract.md`). Its settings live in [`.wtconfig`](.wtconfig).
+This repo follows the [multi-agent ready contract](https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md). Its settings live in [`.wtconfig`](.wtconfig). The contract files (`.wtconfig`, `.claude/settings.json`, the guard hook and its tests, `.gemini/settings.json`) come from the [devops-templates](https://github.com/djfiend/devops-templates) `contract` template — `.copier-answers.contract.yml` records the version and answers. Change them there and pull the release in with `copier update --answers-file .copier-answers.contract.yml`; never hand-edit them here.
 
 - **Trunk:** the base branch is `main` (`wt.base`). There is no `dev` branch.
 - **One task = one worktree = one topic branch** named `<type>/<description>`, created with `wt new <type>/<description>` under `.worktrees/` (git-ignored). Never work directly on `main`.
-- **The main checkout is an integration point, not a workspace.** For Claude Code, `.claude/hooks/main-checkout-guard.py` blocks file edits there (owner-only override: `REPO_ALLOW_MAIN_EDIT=1`). It does not see shell writes (`sed -i`, heredocs) — the rule still applies to them.
+- **The main checkout is an integration point, not a workspace.** For Claude Code, `.claude/hooks/main-checkout-guard.py` blocks file edits there and in other workers' worktrees, judged by the target file (owner-only override: `REPO_ALLOW_MAIN_EDIT=1`). It does not see shell writes (`sed -i`, heredocs) — the rule still applies to them.
 - **Merging:** topic branches merge into `main` with `git merge --no-ff`, by Josh or an integrator he started. Agents never merge their own branch. Keep a branch current with `git merge main` — never rebase or force-push. Merge or explicitly park a branch within ~7 days.
 - **Environments:** a worktree belongs to the environment that created it. To continue elsewhere, commit, then add a fresh worktree there against the same branch. In an ephemeral environment (Cowork VM, container), lock the worktree at creation with a reason naming the session, and finish to merge-ready before the session ends. Leave no uncommitted work in any worktree.
 - **Never run `git worktree prune`** from an environment that did not create the worktrees.

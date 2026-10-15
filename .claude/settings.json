@@ -7,10 +7,12 @@
       "Bash(git log:*)",
       "Bash(git show:*)",
       "Bash(git worktree list:*)",
-      "Bash(devops-test:*)",
-      "Bash(scripts/check.sh:*)",
+      "Bash(wt status:*)",
       "Bash(wt doctor:*)",
-      "Bash(wt status:*)"
+      "Bash(wt path:*)",
+      "Bash(wt --version:*)",
+      "Bash(scripts/check.sh:*)",
+      "Bash(devops-test:*)"
     ],
     "ask": [
       "Bash(git push:*)",

@@ -1,0 +1,13 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v1.0.0
+_src_path: https://github.com/djfiend/devops-templates.git
+base: main
+extra_allow:
+- devops-test
+gate: scripts/check.sh
+gate_allow: scripts/check.sh
+main_edit_allow: []
+repo_description: ''
+repo_name: linux-devops-workspace
+stale_days: 7
+template: contract

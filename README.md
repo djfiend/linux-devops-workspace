@@ -198,8 +198,8 @@ integration branch), `wt.gate` (the one verification command), `wt.staleDays`, a
 `wt.mainEditAllow`. It never forces anything — `rm` uses `git branch -d` only, and a
 locked worktree needs an explicit `--unlock`. A worktree registered under another
 environment's path (a Cowork VM mount, say) is re-linked with `git worktree repair`
-before removal. Rules: djfiend/library
-`plans/multi-agent-workflows/multi-agent-ready-contract.md`.
+before removal. Rules: the [multi-agent ready contract](https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md)
+(djfiend/devops-templates); a repo adopts its files with the `contract` Copier template.
 
 ---
 

@@ -403,8 +403,8 @@ cmd_status() {
 }
 
 # ---------------------------------------------------------------------------------------------
-# doctor: the machine-checkable part of the multi-agent-ready contract (library
-# plans/multi-agent-workflows/multi-agent-ready-contract.md § Machine checks). Read-only.
+# doctor: the machine-checkable part of the multi-agent-ready contract
+# (https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md § Machine checks). Read-only.
 # FAIL = a MUST is not met (exit 1); warn = a SHOULD, or something to look at; info = never counts.
 D_FAIL=0 D_WARN=0
 d_ok()   { printf '  ok    %-6s %s\n' "$1" "$2"; }
