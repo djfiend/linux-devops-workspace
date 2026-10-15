@@ -33,20 +33,42 @@ Upgrading from v3 (scripts copied into `~/devops/`)? Follow
 ### Install a release
 
 ```bash
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.0
-uv tool update-shell        # once: puts ~/.local/bin on PATH if it isn't already
-wt --version                # wt (devops-workspace 4.0.0)
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.1
 ```
+
+Once per machine, put `~/.local/bin` on `PATH` if it isn't already, then open a new
+terminal:
+
+```bash
+uv tool update-shell
+```
+
+```bash
+wt --version
+```
+
+Expected: `wt (devops-workspace 4.0.1)`.
 
 uv builds the package in its own isolated environment; nothing is installed into
 your system Python. The toolkit has no runtime dependencies.
 
 ### Upgrade, pin, uninstall
 
+Move to any tag — newer or older — with `--force` (replace `vX.Y.Z`):
+
 ```bash
-uv tool install --force git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.1.0   # move to a newer tag
-uv tool install --force git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.0   # or back to an older one
-uv tool list                                                                            # what's installed
+uv tool install --force git+ssh://git@github.com/djfiend/linux-devops-workspace@vX.Y.Z
+```
+
+See what's installed:
+
+```bash
+uv tool list
+```
+
+Remove it:
+
+```bash
 uv tool uninstall devops-workspace
 ```
 

@@ -3,7 +3,7 @@
 **Version:** 4.0 (Packaged Edition)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.10+, Git, Bash, uv, Linux  
-**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.0` (README § Install; upgrading from v3: `docs/migrating-to-v4.md`)
+**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.1` (README § Install; upgrading from v3: `docs/migrating-to-v4.md`)
 
 ---
 
@@ -664,7 +664,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
 # Install the toolkit (private repo: SSH key on GitHub, or HTTPS + gh auth setup-git)
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.0
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.1
 uv tool update-shell              # once, if ~/.local/bin is not on PATH
 
 devops-init
