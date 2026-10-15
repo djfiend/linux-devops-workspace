@@ -15,8 +15,8 @@
 #   wt doctor [<repo-path>]                          check this repo against the multi-agent-ready
 #                                                    contract; exit 1 if a MUST fails. Read-only
 #   wt rm [--unlock] <type>/<description | slug>     remove a clean worktree and its merged branch; given a
-#                                                    full <type>/<description> with no worktree, removes
-#                                                    just the merged branch. --unlock: also remove a
+#                                                    branch name with no worktree (any name, e.g. `dev`),
+#                                                    removes just the merged branch. --unlock: also remove a
 #                                                    locked worktree, re-linking it first if it is
 #                                                    registered under another environment's path
 #
@@ -117,8 +117,8 @@ wt — git worktree helper: one worktree per unit of work, inside the repo.
   wt doctor [<repo-path>]                          check this repo against the multi-agent-ready
                                                    contract; exit 1 if a MUST fails. Read-only
   wt rm [--unlock] <type>/<description | slug>     remove a clean worktree and its merged branch; given a
-                                                   full <type>/<description> with no worktree, removes
-                                                   just the merged branch. --unlock: also remove a
+                                                   branch name with no worktree (any name, e.g. `dev`),
+                                                   removes just the merged branch. --unlock: also remove a
                                                    locked worktree, re-linking it first if it is
                                                    registered under another environment's path
 
@@ -239,8 +239,11 @@ cmd_rm() {
     return 0
   fi
   (( ! unlock )) || die "--unlock applies to a worktree, and there is none at $path"
-  # No worktree: only a full <type>/<description> can name a branch (a slug is ambiguous).
-  [[ $name == */* ]] || die "no worktree at $path — to remove a branch that has none, give its full <type>/<description> name"
+  # No worktree: treat the name as a branch name. Any existing local branch qualifies — including
+  # single-word ones such as `dev`, which `status` lists as "remove: wt rm dev" (backlog item 14).
+  # drop_branch still refuses the base branch and anything not merged into it.
+  gitq -C "$root" check-ref-format --branch "$name" >/dev/null 2>&1 \
+    || die "no worktree at $path, and '$name' is not a valid branch name"
   gitq -C "$root" rev-parse --verify -q "refs/heads/$name" >/dev/null \
     || die "no worktree at $path and no branch named '$name'"
   drop_branch "$root" "$base" "$name" || exit 1
@@ -257,7 +260,7 @@ report_repo() {
   [[ -z $flag ]] || ISSUES=$((ISSUES + 1))
   printf '%s  [%s]%s\n' "$repo" "$branch" "$flag"
 
-  local line wpath="" wbranch="" whead="" gitnote="" n=0 d ahead ct age mark bad why rev unreach=0 here hint
+  local line wpath="" wbranch="" whead="" gitnote="" n=0 d ahead ct age mark bad why rev unreach=0 here hint wslug
   while IFS= read -r line; do
     case $line in
       "worktree "*) wpath=${line#worktree } ;;
@@ -302,8 +305,15 @@ report_repo() {
             if [[ $ahead == 0 && -n $wbranch ]] && is_merged "$repo" "$base" "$wbranch"; then
               if [[ -n $why && -z $here ]]; then
                 hint="remove it from the environment that has its directory"
+              elif [[ ${wpath%/*} != */.worktrees ]]; then
+                # Not under .worktrees/ (created by hand): wt rm cannot address it. Say so plainly.
+                hint="outside .worktrees/ — remove with: git worktree remove ${wpath}"
               else
-                hint="wt rm"; [[ $gitnote != *locked* ]] || hint+=" --unlock"; hint+=" $wbranch"
+                # wt rm maps <type>/<description> to its slug; for any other branch/dir pairing,
+                # name the directory (slug) so the hint always resolves.
+                wslug=${wpath##*/}
+                [[ $wslug != "${wbranch//\//-}" ]] || wslug=$wbranch
+                hint="wt rm"; [[ $gitnote != *locked* ]] || hint+=" --unlock"; hint+=" $wslug"
               fi
               mark+="  MERGED -> $hint"; bad=1
             fi
@@ -439,16 +449,34 @@ cmd_doctor() {
     if [[ -z $gate ]]; then
       d_fail C5.1 "wt.gate not set in .wtconfig"
     else
-      local exe=${gate%% *}
-      if [[ $exe == */* && ! -e $repo/$exe ]]; then
-        d_warn C5.1 "wt.gate = $gate — but $exe does not exist (declared ahead of the gate?)"
-      elif [[ $exe == */* && ! -x $repo/$exe ]]; then
-        d_fail C5.1 "wt.gate = $gate — $exe is not executable"
+      # The gate is either a path run directly (`scripts/check.sh` — must exist and be executable) or
+      # an interpreter running a script (`python3 scripts/lint.py --changed` — the script must exist;
+      # it need not be executable). `python3 -m mod` / `-c code` name no script file to check.
+      local -a gw; read -ra gw <<<"$gate"
+      local exe=${gw[0]} script="" runner="" w
+      case ${exe##*/} in
+        python|python[0-9]*|bash|sh|dash|zsh|perl|ruby|node)
+          runner=$exe
+          for w in "${gw[@]:1}"; do
+            case $w in
+              -m|-c) break ;;
+              -*)    continue ;;
+              *)     script=$w; break ;;
+            esac
+          done ;;
+        *) [[ $exe != */* ]] || script=$exe ;;
+      esac
+      if [[ -n $script && ! -e $repo/$script ]]; then
+        d_warn C5.1 "wt.gate = $gate — but $script does not exist (declared ahead of the gate?)"
+      elif [[ -n $script && -z $runner && ! -x $repo/$script ]]; then
+        d_fail C5.1 "wt.gate = $gate — $script is not executable"
+      elif [[ -n $runner ]]; then
+        d_ok C5.1 "wt.gate = $gate (${script:-module/inline code} run by ${runner##*/})"
       else
         d_ok C5.1 "wt.gate = $gate"
       fi
-      if [[ -f $agents ]] && ! grep -qF -- "$exe" "$agents"; then
-        d_warn C5.1 "AGENTS.md does not mention the gate ($exe)"
+      if [[ -f $agents ]] && ! grep -qF -- "${script:-$exe}" "$agents"; then
+        d_warn C5.1 "AGENTS.md does not mention the gate (${script:-$exe})"
       fi
     fi
   else

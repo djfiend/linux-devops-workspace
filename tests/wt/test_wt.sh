@@ -122,6 +122,27 @@ git -C "$R" branch add/bo; git -C "$R" switch -q add/bo; commit_in "$R" bo; git 
 run wt "$R" rm add/bo;               rc_is "rm merged branch with no worktree by full name" 0
 run wt "$R" rm nosuchslug;           rc_not0 "rm of a bare slug with no worktree errors"
 
+# Backlog item 14: status's "remove:" hint must be a command rm accepts — also for single-word branches.
+R=$T/r-rm14; mkrepo "$R"
+git -C "$R" branch dev; git -C "$R" switch -q dev; commit_in "$R" dv; git -C "$R" switch -q main; merge_noff "$R" dev
+run wt "$R" status;                  has "merged single-word branch reported" "remove: wt rm dev"
+run wt "$R" rm dev;                  rc_is "rm accepts a single-word branch name (item 14)" 0
+check "...single-word branch removed" bash -c "! git -C '$R' rev-parse -q --verify refs/heads/dev >/dev/null"
+run wt "$R" rm main;                 rc_not0 "rm refuses the base branch by name"
+check "...base branch still exists" git -C "$R" rev-parse -q --verify refs/heads/main
+git -C "$R" branch hotfix; git -C "$R" switch -q hotfix; commit_in "$R" hf; git -C "$R" switch -q main
+run wt "$R" rm hotfix;               rc_not0 "rm of an unmerged single-word branch refuses (never -D)"
+check "...unmerged single-word branch kept" git -C "$R" rev-parse -q --verify refs/heads/hotfix
+run wt "$R" rm 'bad..name';          rc_not0 "rm rejects an invalid branch name"
+# Worktree rows: the hint names what rm resolves.
+git -C "$R" worktree add -q -b add/zz "$R/.worktrees/odd" main; commit_in "$R/.worktrees/odd" zz; merge_noff "$R" add/zz
+run wt "$R" status;                  has "dir name != branch slug: hint names the dir" "MERGED -> wt rm odd"
+run wt "$R" rm odd;                  rc_is "...and that hint works" 0
+check "...its branch removed" bash -c "! git -C '$R' rev-parse -q --verify refs/heads/add/zz >/dev/null"
+git -C "$R" worktree add -q -b add/out "$T/r-rm14-outside" main; commit_in "$T/r-rm14-outside" ot; merge_noff "$R" add/out
+run wt "$R" status;                  has "worktree outside .worktrees/: no wt rm hint" "outside .worktrees/ — remove with: git worktree remove $T/r-rm14-outside"
+hasnt "...and no unusable wt rm hint" "MERGED -> wt rm add/out"
+
 # ---------------------------------------------------------------------------------------------
 section "rm: locked worktrees and worktrees registered under another environment's path"
 # Locked, same environment.
@@ -226,6 +247,19 @@ printf '[wt]\n\tbase = main\n\tgate = scripts/later.sh\n' > "$R/.wtconfig"
 run wt "$R" doctor;                  rc_is "gate declared ahead of its script: warn only" 0; has "...warns" "does not exist"
 chmod -x "$R/scripts/check.sh"; printf '[wt]\n\tbase = main\n\tgate = scripts/check.sh\n' > "$R/.wtconfig"
 run wt "$R" doctor;                  rc_is "gate not executable: exit 1" 1; has "...says so" "is not executable"
+# Gates run through an interpreter (e.g. the library's `python3 scripts/library-lint.py --changed`).
+R=$T/r-doc5; mkcompliant "$R"
+printf 'print()\n' > "$R/scripts/lint.py"   # deliberately not executable
+printf '[wt]\n\tbase = main\n\tgate = python3 scripts/lint.py --changed\n' > "$R/.wtconfig"
+sed -i 's#scripts/check.sh#scripts/lint.py#' "$R/AGENTS.md"
+git -C "$R" add -A && git -C "$R" commit -qm "interpreter gate"
+run wt "$R" doctor;                  rc_is "interpreter gate, script present: exit 0" 0; has "...0 warnings" "0 failed, 0 warning(s)"
+has "...names the script and runner" "(scripts/lint.py run by python3)"
+printf '[wt]\n\tbase = main\n\tgate = python3 -u scripts/nope.py\n' > "$R/.wtconfig"
+run wt "$R" doctor;                  rc_is "interpreter gate, script missing: warn only" 0; has "...warns about the script" "scripts/nope.py does not exist"
+hasnt "...not the interpreter" "python3 does not exist"
+printf '[wt]\n\tbase = main\n\tgate = python3 -m unittest\n' > "$R/.wtconfig"
+run wt "$R" doctor;                  rc_is "python3 -m gate: no script to check, exit 0" 0; has "...says so" "module/inline code run by python3"
 R=$T/r-doc4; mkrepo "$R"
 run wt "$R" doctor;                  rc_is "bare repo (no contract files): exit 1" 1
 for want in "AGENTS.md missing" ".wtconfig missing" "no gate declared" ".claude/settings.local.json is not git-ignored" "warn  C10.1"; do
