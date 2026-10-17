@@ -39,7 +39,7 @@ wt = "devops_workspace.wt:main"
 packages = ["src/devops_workspace"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/", "docs/", "scripts/", "tests/", "README.md", "AGENTS.md"]
+include = ["src/", "docs/", "scripts/", "tests/", "README.md", "AGENTS.md", "CHANGELOG.md"]
 
 # --- ruff (gate: scripts/check.sh; version pinned there as RUFF_VERSION) ---------
 [tool.ruff]
