@@ -1,0 +1,267 @@
+# System Integration — devops-workspace, devops-templates and the library
+
+**As of:** 2026-10-17 — devops-workspace v5.0.0, devops-templates v1.1.0
+**Audience:** anyone changing either repo, or working out where a change belongs
+**Related:** [operations guide](operations.md) (running the toolkit) ·
+[devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
+(maintaining the templates) ·
+[multi-agent ready contract](https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md)
+
+Three repositories make up the system. Each owns one thing, and they depend on each
+other only through **released tags**:
+
+| Repo | Visibility | Owns | Ships as |
+|---|---|---|---|
+| `djfiend/library` | private | The rules (`GOVERNANCE.md` § Multi-Agent Operation), project plans, decision log, audit trail | Markdown in git |
+| `djfiend/devops-templates` | public, MIT | **The standard** (multi-agent ready contract v1.0) and **what files a repo contains** (`contract` and `project` Copier templates) | git tags `vX.Y.Z` (PEP 440) |
+| `djfiend/linux-devops-workspace` | private | **The tooling** that applies and checks the standard: `devops-*` commands and `wt` (incl. `wt doctor`) | Python package `devops-workspace`, git tags `vX.Y.Z` (SemVer), installed with `uv tool` |
+
+Rule of thumb: *what a repo contains* → devops-templates; *how you create, update,
+or check a repo* → linux-devops-workspace; *why, and the rules agents follow* → library.
+
+---
+
+## 1. System context
+
+```mermaid
+flowchart TB
+    josh(["Josh (owner)<br/>merges, tags, pushes, releases"])
+    agents(["Agents<br/>Claude Code, Cowork, Codex, Gemini CLI, …"])
+
+    subgraph lib["djfiend/library (private)"]
+        gov["GOVERNANCE.md Rules 1–13<br/>plans/multi-agent-workflows/"]
+    end
+
+    subgraph tpl["djfiend/devops-templates (public)"]
+        contractdoc["docs/multi-agent-ready-contract.md<br/>(C1–C10)"]
+        ctpl["contract/ template"]
+        ptpl["project/ template<br/>6 project types"]
+        inc["includes/ partials"]
+    end
+
+    subgraph tk["djfiend/linux-devops-workspace (private)"]
+        cli["devops-new / devops-update<br/>(Copier Python API)"]
+        wtt["wt + wt doctor"]
+        pin["TEMPLATES_REF = v1.1.0"]
+    end
+
+    subgraph adopters["Adopting repos"]
+        a1["library<br/>(contract layer)"]
+        a2["linux-devops-workspace<br/>(contract layer)"]
+        a3["devops-templates<br/>(contract layer, self-applied)"]
+        a4["new projects in ~/devops/dev/projects<br/>(project + contract layers)"]
+    end
+
+    gov -- "rules generalised into" --> contractdoc
+    contractdoc -- "files implemented by" --> ctpl
+    contractdoc -- "machine checks implemented by" --> wtt
+    pin -- "pins a release of" --> tpl
+    cli -- "renders / updates" --> a4
+    ctpl -. "copier copy / update" .-> a1
+    ctpl -. "copier copy / update" .-> a2
+    ctpl -. "copier copy / update" .-> a3
+    wtt -- "checks" --> adopters
+    agents -- "work in worktrees of" --> adopters
+    josh -- "integrates" --> adopters
+```
+
+---
+
+## 2. The layering model
+
+A repo is built from stacked Copier layers. Each layer has its own answers file, so
+each can be updated independently. `project` goes first; `contract` goes on top.
+
+```mermaid
+flowchart BT
+    subgraph repo["A scaffolded project"]
+        direction BT
+        L1["project layer<br/>.copier-answers.project.yml<br/>README, CHANGELOG, AGENTS.md, gate, CI,<br/>type files and tool config"]
+        L2["contract layer<br/>.copier-answers.contract.yml<br/>.wtconfig, .claude/, guard hook,<br/>.gemini/, CLAUDE.md"]
+        L3["repo-owned content<br/>your code, docs, edits to seeded files"]
+        L1 --> L2 --> L3
+    end
+```
+
+Each rendered file is one of two kinds, decided in devops-templates `copier.yml`
+(`_skip_if_exists`):
+
+```mermaid
+flowchart LR
+    F["file rendered by a template"] --> Q{"listed in _skip_if_exists<br/>for this template?"}
+    Q -- yes --> SEED["SEEDED<br/>written once if absent,<br/>then owned by the repo;<br/>copier update never touches it"]
+    Q -- no --> MAN["MANAGED<br/>copier update applies template<br/>changes as a 3-way merge;<br/>never hand-edit in the adopter"]
+    SEED --> D1["wt doctor keeps seeded<br/>contract files honest<br/>(C1.2, C1.3, C3.1, C8.3)"]
+    MAN --> D2["local edit = drift →<br/>conflict markers on next update"]
+```
+
+| Kind | Examples | Change it where |
+|---|---|---|
+| Seeded | `AGENTS.md`, `CLAUDE.md`, `.gitignore`, README, CHANGELOG, `scripts/`, `.github/workflows/`, example code | in the adopting repo |
+| Managed | `.wtconfig`, `.claude/settings.json`, guard hook + tests, `.gemini/settings.json`, `.editorconfig`, `ruff.toml`, `pyproject.toml`, Dependabot | in devops-templates, then release and update |
+| Answers | `.copier-answers.<template>.yml` | never by hand; `copier update … --vcs-ref=:current: -d key=value` |
+
+Note: devops-workspace's `devops-new` passes `skip_if_exists=["*"]` at **copy** time,
+so a first render never overwrites anything that already exists. That is a property
+of the copy, not of the file kind — managed files still update normally afterwards.
+
+---
+
+## 3. Version coupling
+
+```mermaid
+flowchart LR
+    subgraph tplrel["devops-templates releases"]
+        t100["v1.0.0<br/>2026-10-15<br/>contract"]
+        t110["v1.1.0<br/>2026-10-17<br/>+ project"]
+        t100 --> t110
+    end
+    subgraph tkrel["devops-workspace releases"]
+        k401["v4.0.1<br/>wt + doctor"]
+        k500["v5.0.0<br/>2026-10-17<br/>Copier scaffolding"]
+        k401 --> k500
+    end
+    k500 -- "TEMPLATES_REF pins" --> t110
+    t110 -- "README: wt doctor needs<br/>devops-workspace ≥ v4.0.1" --> k401
+```
+
+The coupling runs **both ways**:
+
+| Direction | Mechanism | Consequence |
+|---|---|---|
+| Toolkit → templates | `TEMPLATES_REF` in `src/devops_workspace/workspace.py` | `devops-new` / `devops-update` default to that tag; the toolkit gate scaffolds every type from exactly that tag |
+| Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
+| Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
+
+### Current version matrix (verified 2026-10-17)
+
+| Repo | Contract layer `_commit` | Project layer | Notes |
+|---|---|---|---|
+| linux-devops-workspace | v1.1.0 | — (predates the project template) | the toolkit itself |
+| devops-templates | v1.0.0 | — | v1.1.0 changed no contract-rendered file; an update would only bump `_commit` |
+| library | v1.0.0 | — | gate `python3 scripts/library-lint.py --changed`; `mainEditAllow` INDEX.md, GOVERNANCE.md, README.md, claude-outputs/ |
+| new scaffolds | v1.1.0 | v1.1.0 | via `devops-new` |
+
+Re-check with `grep _commit .copier-answers.*.yml` in each repo.
+
+---
+
+## 4. Change propagation
+
+### 4a. A change to what repos contain (template change)
+
+The most common cross-repo flow. Example: tightening a Claude Code deny rule, or
+adding a gate step to the python project type.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant AT as Agent<br/>(devops-templates worktree)
+    participant T as devops-templates main
+    participant J as Josh
+    participant AK as Agent<br/>(toolkit worktree)
+    participant K as linux-devops-workspace main
+    participant P as Adopting repos
+
+    AT->>AT: edit contract/ or project/ (+ includes/),<br/>tests, CHANGELOG
+    AT->>AT: scripts/check.sh (9 steps)
+    Note over AT,AK: optional: prove it in the toolkit BEFORE release<br/>DEVOPS_TEMPLATES_SRC=<templates worktree> scripts/check.sh
+    J->>T: merge --no-ff, tag vX.Y.Z, push
+    T-->>J: CI --strict green
+    AK->>AK: bump TEMPLATES_REF, CHANGELOG,<br/>version (+ VALID_TYPES etc. for a new type)
+    AK->>AK: scripts/check.sh (11 steps:<br/>every type scaffolded from the new tag)
+    J->>K: merge --no-ff, tag, push, then uv tool install --force
+    loop each adopting repo (own chore/ worktree)
+        J->>P: devops-update (or copier update --answers-file …)
+        P-->>J: review diff, gate, wt doctor, merge
+    end
+```
+
+Semver of the templates release tells adopters how much work step 9 is: **patch**
+(fix, no answer changes) · **minor** (something new with a default) · **major**
+(adopting repos must act — renamed/removed question, file moving managed→seeded).
+
+### 4b. A change to the tooling only
+
+Bug fix in `wt`, a new `devops-list` column, etc. Stays in linux-devops-workspace:
+worktree → gate → handoff → Josh merges, tags, pushes → `uv tool install --force` on
+each machine. No template release, no `devops-update`.
+
+### 4c. A change to the rules
+
+A new governance rule starts in the library (`GOVERNANCE.md`, decision log). If it is
+something every adopting repo must meet, it is generalised into the contract doc in
+devops-templates (and its files into `contract/`); if it is machine-checkable, `wt
+doctor` gets the check in the toolkit. Order: library decision → contract doc + template
+→ toolkit check → releases → adopters update.
+
+### 4d. Adding a project type
+
+```mermaid
+flowchart TD
+    subgraph T["devops-templates"]
+        T1["copier.yml: add to project_type choices"] --> T2["project/: files via conditional path names"]
+        T2 --> T3["includes/commands + conventions partials"]
+        T3 --> T4["project/scripts/check.sh.jinja gate steps<br/>+ CI binary pins if needed"]
+        T4 --> T5["render tests + scaffold-gates ALL_TYPES"]
+        T5 --> T6["gate → release (minor)"]
+    end
+    subgraph K["linux-devops-workspace"]
+        K1["VALID_TYPES (workspace.py)"] --> K2["_TYPE_SIGNATURES (cli/list_projects.py)"]
+        K2 --> K3["PROJECT_TYPES (scripts/check.sh)"]
+        K3 --> K4["bump TEMPLATES_REF; CI installs any new binary"]
+        K4 --> K5["gate → release (minor)"]
+    end
+    T6 --> K1
+```
+
+---
+
+## 5. Developing across both repos at once
+
+To test an unreleased template change through the real toolkit, point the toolkit at
+a local templates checkout. With no ref, a local source renders its `HEAD` including
+uncommitted changes.
+
+```mermaid
+flowchart LR
+    W1["devops-templates worktree<br/>(edits in progress)"] -- "DEVOPS_TEMPLATES_SRC=path" --> C1["devops-new --name scratch-x --type python<br/>--workspace /tmp/ws"]
+    W1 -- "DEVOPS_TEMPLATES_SRC=path" --> C2["toolkit scripts/check.sh<br/>(all 6 types, devops-update round trip)"]
+    W1 --> C3["templates scripts/scaffold-gates.sh --keep python"]
+```
+
+| Goal | Run (from) |
+|---|---|
+| Quick render of one layer | `copier copy --vcs-ref HEAD -d template=contract . /tmp/scratch-repo` (templates worktree) |
+| Full layered scaffold, kept for inspection | `scripts/scaffold-gates.sh --keep python` (templates worktree) |
+| Through the toolkit, throwaway workspace | `DEVOPS_TEMPLATES_SRC=<templates worktree> devops-new --name scratch-x --type python --workspace /tmp/ws` |
+| Prove every type end to end | `DEVOPS_TEMPLATES_SRC=<templates worktree> scripts/check.sh` (toolkit worktree) |
+
+Release discipline still applies: the toolkit's `TEMPLATES_REF` only ever names a
+**released** templates tag.
+
+---
+
+## 6. Where does my change go?
+
+| I want to… | Repo | Then |
+|---|---|---|
+| Change a file every adopting repo gets (`.wtconfig` keys, Claude rules, guard hook) | devops-templates `contract/` | release → bump pin → `devops-update` adopters |
+| Change what a new python/bash/… project starts with | devops-templates `project/`, `includes/` | release → bump pin |
+| Change a scaffold's gate steps | devops-templates `project/scripts/check.sh.jinja` | seeded: existing projects don't get it automatically — patch them by hand |
+| Change the contract wording / add a rule | devops-templates `docs/multi-agent-ready-contract.md` (decision recorded in library) | toolkit `wt doctor` if machine-checkable |
+| Fix or extend `wt` / `devops-*` | linux-devops-workspace | release, reinstall |
+| Change one repo's gate, base branch or allow list | that repo: answers via `copier update --vcs-ref=:current: -d …` | no release |
+| Change the rules agents follow | library `GOVERNANCE.md` | propagate as in § 4c |
+
+---
+
+## 7. Known gaps (2026-10-17)
+
+| Gap | Tracked as |
+|---|---|
+| Existing projects not yet on the templates (`--clone`d repos) | backlog item 16 |
+| Enforcement for non-Claude tools is review + gate only | W5 (items 4, 10) |
+| Worktrees don't move between environments; absolute paths | W6 (item 6) |
+| `wt land`, `wt status --json` | item 11 |
+| CI can't run `wt doctor` (toolkit is private, not installed in templates CI) | by design; run on mmisadmin02 |
