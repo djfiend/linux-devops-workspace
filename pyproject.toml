@@ -6,12 +6,16 @@ build-backend = "hatchling.build"
 name = "devops-workspace"
 # Static version (decision 2026-10-13): bump here in the release commit; the gate
 # fails if HEAD carries a v* tag that doesn't match.
-version = "4.0.1"
+version = "5.0.0"
 description = "DevOps workspace bootstrap toolkit and the wt git-worktree helper"
 readme = "README.md"
 requires-python = ">=3.10"   # oldest supported Python; also MIN_PYTHON, check.sh, CI matrix
 authors = [{ name = "Josh Johnson", email = "djfiend@djfiend.com" }]
-dependencies = []            # stdlib only at runtime
+dependencies = [
+    # devops-new / devops-update render devops-templates through Copier's Python API.
+    # Range also in devops_workspace/scaffold.py (COPIER_MIN, COPIER_BELOW).
+    "copier>=9.4,<10",
+]
 classifiers = [
     "Environment :: Console",
     "Operating System :: POSIX :: Linux",
@@ -26,6 +30,7 @@ Repository = "https://github.com/djfiend/linux-devops-workspace"
 [project.scripts]
 devops-init = "devops_workspace.cli.init_workspace:main"
 devops-new = "devops_workspace.cli.new_project:main"
+devops-update = "devops_workspace.cli.update_project:main"
 devops-test = "devops_workspace.cli.test_workspace:main"
 devops-list = "devops_workspace.cli.list_projects:main"
 wt = "devops_workspace.wt:main"
@@ -34,7 +39,7 @@ wt = "devops_workspace.wt:main"
 packages = ["src/devops_workspace"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/", "docs/", "scripts/", "tests/", "README.md", "AGENTS.md"]
+include = ["src/", "docs/", "scripts/", "tests/", "README.md", "AGENTS.md", "CHANGELOG.md"]
 
 # --- ruff (gate: scripts/check.sh; version pinned there as RUFF_VERSION) ---------
 [tool.ruff]

@@ -26,18 +26,29 @@ from devops_workspace.workspace import (
     warn,
 )
 
-_TYPE_SIGNATURES: list[tuple[str, list[str]]] = [
-    ("terraform", ["main.tf", "variables.tf"]),
-    ("ansible", ["ansible.cfg", "playbooks"]),
-    ("docker", ["Dockerfile", "docker-compose.yml"]),
-    ("python", ["pyproject.toml", "src/__init__.py"]),
-    ("bash", ["scripts/main.sh"]),
+# Fallback for projects not scaffolded from devops-templates. Each entry: the type,
+# then groups of paths — every group must have at least one path that exists.
+_TYPE_SIGNATURES: list[tuple[str, list[tuple[str, ...]]]] = [
+    ("terraform", [("main.tf",), ("variables.tf",)]),
+    ("ansible", [("ansible.cfg",), ("playbooks",)]),
+    ("docker", [("Dockerfile",), ("compose.yaml", "docker-compose.yml")]),
+    ("python", [("pyproject.toml",), ("src",)]),
+    ("bash", [("scripts/main.sh",)]),
 ]
+
+PROJECT_ANSWERS = ".copier-answers.project.yml"
 
 
 def detect_project_type(project_path: Path) -> str:
-    for type_name, signatures in _TYPE_SIGNATURES:
-        if all((project_path / sig).exists() for sig in signatures):
+    """The type recorded by the devops-templates `project` template, else a guess."""
+    answers = project_path / PROJECT_ANSWERS
+    if answers.is_file():
+        for line in answers.read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.partition(":")
+            if sep and key == "project_type" and value.strip() in VALID_TYPES:
+                return value.strip()
+    for type_name, groups in _TYPE_SIGNATURES:
+        if all(any((project_path / p).exists() for p in group) for group in groups):
             return type_name
     return "generic"
 

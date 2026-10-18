@@ -1,13 +1,22 @@
 """
 devops-new (devops_workspace.cli.new_project)
 ---------------------------------------------
-Scaffold a new project from a workspace template.
+Scaffold a new project with Copier from djfiend/devops-templates: the `project`
+template for the chosen type, then the `contract` layer (multi-agent ready) on
+top. Each layer keeps its own answers file, so `devops-update` can bring the
+project up to a newer templates release later.
 
 Usage:
-    devops-new --name my-project --type python
+    devops-new --name my-tool --type python
     devops-new --name infra --type terraform --initial-commit
-    devops-new --name my-tool --type python --no-uv     # skip venv creation
+    devops-new --name my-tool --type python --description "Rotates the backups."
     devops-new --name scratch --type generic --no-git
+    devops-new --name my-tool --type python --no-uv           # skip uv lock / sync
+
+    # Test an unreleased template from a local clone (its HEAD, uncommitted
+    # changes included), or pin another release
+    devops-new --name demo --type bash --templates-src ~/devops/dev/projects/devops-templates
+    devops-new --name demo --type bash --templates-ref v1.1.0
 
     # Bring an existing repo into the workspace (clones straight into projects/<name>)
     devops-new --clone git@github.com:org/repo.git
@@ -19,18 +28,19 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import re
+import subprocess
 import sys
 from pathlib import Path
 
 from devops_workspace.workspace import (
-    AGENT_REDIRECT_FILES,
+    KEBAB_RE,
+    TEMPLATES_REF,
+    TEMPLATES_REF_ENV,
+    TEMPLATES_SRC_ENV,
+    TEMPLATES_URL,
     VALID_TYPES,
-    copy_template,
     ensure_dir,
-    ensure_file,
     error,
-    get_template_path,
     git_available,
     git_clone,
     git_init,
@@ -39,67 +49,42 @@ from devops_workspace.workspace import (
     header,
     info,
     ok,
+    resolve_templates,
     resolve_workspace_path,
     skip,
     uv_available,
     warn,
 )
 
-_KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
-
-def validate_name(name: str) -> None:
-    if not _KEBAB_RE.match(name):
-        warn(
-            f"Project name '{name}' is not kebab-case.\n"
-            "  Recommended: lowercase words separated by hyphens (e.g. my-project).\n"
-            "  Continuing anyway."
-        )
-
-
-README_TEMPLATES: dict[str, str] = {
-    "python": "# {name}\n\n## Purpose\nDescribe what this project does.\n\n## Setup\n\n```bash\nuv venv\nsource .venv/bin/activate\nuv pip install -e .\n```\n\n## Usage\nHow to run it.\n",
-    "bash": "# {name}\n\n## Purpose\nDescribe what this project does.\n\n## Usage\n\n```bash\nbash scripts/main.sh\n```\n",
-    "generic": "# {name}\n\n## Purpose\nDescribe what this project does.\n\n## Usage\nHow to run it.\n",
-    "ansible": "# {name}\n\n## Purpose\nDescribe what this Ansible project automates.\n\n## Usage\n\n```bash\nansible-playbook playbooks/site.yml\n```\n",
-    "docker": "# {name}\n\n## Purpose\nDescribe what this containerized project does.\n\n## Usage\n\n```bash\ndocker compose up --build\n```\n",
-    "terraform": "# {name}\n\n## Purpose\nDescribe what infrastructure this manages.\n\n## Usage\n\n```bash\nterraform init\nterraform plan -var-file=environments/dev/terraform.tfvars\n```\n",
-}
-
-
-def get_readme(project_type: str, name: str) -> str:
-    return README_TEMPLATES.get(project_type, "# {name}\n").format(name=name)
-
-
-AGENTS_TEMPLATES: dict[str, str] = {
-    "python": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Test: `pytest`\n- Install: `uv pip install -e .`\n\n## Notes for agents\n- Keep changes minimal and scoped to the request.\n",
-    "bash": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Run: `bash scripts/main.sh`\n\n## Notes for agents\n- Keep changes minimal and scoped to the request.\n",
-    "generic": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Notes for agents\n- Keep changes minimal and scoped to the request.\n",
-    "ansible": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Syntax check: `ansible-playbook playbooks/site.yml --syntax-check`\n- Apply: `ansible-playbook playbooks/site.yml`\n\n## Notes for agents\n- Never commit `.vault_pass` or decrypted secrets.\n",
-    "docker": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Build & run: `docker compose up --build`\n\n## Notes for agents\n- Never commit `.env`.\n",
-    "terraform": "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n\n## Commands\n\n- Plan: `terraform plan -var-file=environments/dev/terraform.tfvars`\n- Apply: `terraform apply -var-file=environments/dev/terraform.tfvars`\n\n## Notes for agents\n- Always run `terraform plan` before `apply` and share the diff.\n",
-}
-
-
-def get_agents_doc(project_type: str, name: str) -> str:
-    return AGENTS_TEMPLATES.get(
-        project_type, "# AGENTS.md\n\nAgent-facing instructions for **{name}**.\n"
-    ).format(name=name)
+def validate_name(name: str) -> bool:
+    """Project names must be kebab-case: the template derives package and image names."""
+    if KEBAB_RE.match(name):
+        return True
+    error(
+        f"Project name '{name}' is not kebab-case.\n"
+        "  Use lowercase letters and digits in words separated by single hyphens,\n"
+        "  starting with a letter (e.g. my-project)."
+    )
+    return False
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Scaffold a new project from a workspace template.",
+        description="Scaffold a new project from devops-templates (Copier), "
+        "or clone an existing repo into the workspace.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=f"Project types: {', '.join(VALID_TYPES)}",
+        epilog=f"Project types: {', '.join(VALID_TYPES)}\n"
+        f"Templates: {TEMPLATES_URL} @ {TEMPLATES_REF} "
+        f"(override: --templates-src/--templates-ref or "
+        f"{TEMPLATES_SRC_ENV}/{TEMPLATES_REF_ENV})",
     )
     parser.add_argument(
         "--name",
         "-n",
         metavar="NAME",
-        help="Project name (kebab-case recommended). "
-        "Required unless --clone is given, in which case it defaults "
-        "to the repo name from the URL.",
+        help="Project name, kebab-case. Required unless --clone is given, in "
+        "which case it defaults to the repo name from the URL.",
     )
     parser.add_argument(
         "--type",
@@ -107,30 +92,51 @@ def parse_args() -> argparse.Namespace:
         choices=VALID_TYPES,
         default="generic",
         metavar="TYPE",
-        help=f"Template type. One of: {', '.join(VALID_TYPES)}",
+        help=f"Project type. One of: {', '.join(VALID_TYPES)} (default: generic)",
+    )
+    parser.add_argument(
+        "--description",
+        "-d",
+        metavar="TEXT",
+        default="",
+        help="One sentence: what the project is (README, AGENTS.md, pyproject)",
     )
     parser.add_argument(
         "--clone",
         metavar="URL",
         help="Clone an existing repo into projects/<name> instead of "
-        "scaffolding from a template. --type/--initial-commit/--remote "
-        "are ignored in this mode.",
+        "scaffolding. --type/--description/--initial-commit/--remote and the "
+        "template options are ignored in this mode.",
     )
     parser.add_argument("--workspace", metavar="PATH", help="Override workspace root")
+    parser.add_argument(
+        "--templates-src",
+        metavar="URL|PATH",
+        help=f"devops-templates source (default: ${TEMPLATES_SRC_ENV} or "
+        f"{TEMPLATES_URL}). A local clone works offline.",
+    )
+    parser.add_argument(
+        "--templates-ref",
+        metavar="REF",
+        help=f"Templates release tag or git ref (default: ${TEMPLATES_REF_ENV} or "
+        f"{TEMPLATES_REF}; HEAD for a local --templates-src)",
+    )
     parser.add_argument("--no-git", action="store_true", help="Skip all Git operations")
     parser.add_argument(
-        "--no-uv", action="store_true", help="Skip uv venv creation for Python projects"
+        "--no-uv",
+        action="store_true",
+        help="Python projects: skip `uv lock` and `uv sync`",
     )
     parser.add_argument("--remote", metavar="URL", help="Set the Git remote origin URL")
     parser.add_argument(
         "--initial-commit",
         action="store_true",
-        help="Stage all files and create initial commit",
+        help="Stage all files and create the initial commit",
     )
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Allow running on existing directory (adds missing files only)",
+        help="Allow an existing directory: add missing files only, never overwrite",
     )
     parser.add_argument(
         "--dry-run",
@@ -140,43 +146,71 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _replace_placeholders(project_dir: Path, name: str) -> None:
-    text_extensions = {
-        ".md",
-        ".txt",
-        ".yml",
-        ".yaml",
-        ".toml",
-        ".cfg",
-        ".ini",
-        ".tf",
-        ".sh",
-        ".py",
-        ".json",
-        ".env",
-        ".example",
-        ".gitignore",
-        ".dockerignore",
-        "Dockerfile",
-        ".clinerules",
-    }
-    for path in project_dir.rglob("*"):
-        if ".git" in path.parts or not path.is_file():
-            continue
-        if path.suffix not in text_extensions and path.name not in text_extensions:
-            continue
-        try:
-            content = path.read_text(encoding="utf-8")
-            if "<project-name>" in content:
-                path.write_text(
-                    content.replace("<project-name>", name), encoding="utf-8"
-                )
-        except (UnicodeDecodeError, PermissionError):
-            pass
-
-
 def _name_from_clone_url(url: str) -> str:
     return url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
+
+
+def clone(args: argparse.Namespace, projects: Path, workspace: Path) -> int:
+    name = args.name or _name_from_clone_url(args.clone)
+    project_dir = projects / name
+
+    header("Clone Existing Project")
+    info(f"  Name:      {name}")
+    info(f"  Source:    {args.clone}")
+    info(f"  Workspace: {workspace}")
+    info(f"  Path:      {project_dir}")
+    if args.dry_run:
+        info("  Mode:      DRY RUN")
+
+    if project_dir.exists():
+        error(f"Project directory already exists: {project_dir}")
+        return 1
+
+    if not git_available():
+        error("git not found in PATH — cannot clone.")
+        return 1
+
+    header("Cloning repository")
+    ensure_dir(projects, dry_run=args.dry_run)
+    if (
+        not git_clone(args.clone, project_dir, dry_run=args.dry_run)
+        and not args.dry_run
+    ):
+        return 1
+
+    header("Done")
+    info(f"  Project ready: {project_dir}")
+    info(f"  Open with:     code {project_dir}")
+    return 0
+
+
+def python_env(project_dir: Path, args: argparse.Namespace) -> None:
+    """uv lock (the gate needs a committed uv.lock) and uv sync (.venv + dev tools)."""
+    header("Python environment")
+    hint = "  Then, in the project: uv lock && uv sync — and commit uv.lock."
+    if args.no_uv:
+        skip("  uv:      skipped (--no-uv)")
+        info(hint)
+        return
+    if not uv_available():
+        warn(
+            "uv not found in PATH — skipping uv lock / uv sync.\n"
+            "  Install: curl -LsSf https://astral.sh/uv/install.sh | sh\n" + hint
+        )
+        return
+    for cmd, done in (
+        (["uv", "lock"], "uv.lock written"),
+        (["uv", "sync"], ".venv created, project and dev dependencies installed"),
+    ):
+        if args.dry_run:
+            info(f"  DryRun:  {' '.join(cmd)}")
+            continue
+        info(f"  Running: {' '.join(cmd)}")
+        r = subprocess.run(cmd, cwd=project_dir, capture_output=True, text=True)
+        if r.returncode != 0:
+            warn(f"{' '.join(cmd)} failed: {r.stderr.strip()}\n{hint}")
+            return
+        ok(f"  uv:      {done}")
 
 
 def main() -> int:
@@ -185,160 +219,86 @@ def main() -> int:
     projects = workspace / "projects"
 
     if args.clone:
-        name = args.name or _name_from_clone_url(args.clone)
-        project_dir = projects / name
-
-        header("Clone Existing Project")
-        info(f"  Name:      {name}")
-        info(f"  Source:    {args.clone}")
-        info(f"  Workspace: {workspace}")
-        info(f"  Path:      {project_dir}")
-        if args.dry_run:
-            info("  Mode:      DRY RUN")
-
-        validate_name(name)
-
-        if project_dir.exists():
-            error(f"Project directory already exists: {project_dir}")
-            return 1
-
-        if not git_available():
-            error("git not found in PATH — cannot clone.")
-            return 1
-
-        header("Cloning repository")
-        ensure_dir(projects, dry_run=args.dry_run)
-        if (
-            not git_clone(args.clone, project_dir, dry_run=args.dry_run)
-            and not args.dry_run
-        ):
-            return 1
-
-        header("Done")
-        info(f"  Project ready: {project_dir}")
-        info(f"  Open with:     code {project_dir}")
-        return 0
+        return clone(args, projects, workspace)
 
     if not args.name:
         error("--name is required unless --clone is given.")
         return 1
 
     project_dir = projects / args.name
+    src, ref = resolve_templates(args.templates_src, args.templates_ref)
 
     header("New Project")
     info(f"  Name:      {args.name}")
     info(f"  Type:      {args.type}")
     info(f"  Workspace: {workspace}")
     info(f"  Path:      {project_dir}")
+    info(f"  Templates: {src} @ {ref}")
     if args.dry_run:
         info("  Mode:      DRY RUN")
 
-    validate_name(args.name)
+    if not validate_name(args.name):
+        return 1
 
     if project_dir.exists() and not args.force:
         error(
-            f"Project directory already exists: {project_dir}\n  Use --force to add missing files."
+            f"Project directory already exists: {project_dir}\n"
+            "  Use --force to add missing files (existing files are never overwritten)."
         )
         return 1
 
-    header("Creating project structure")
+    header("Rendering templates (project, then contract)")
     ensure_dir(projects, dry_run=args.dry_run)
     ensure_dir(project_dir, dry_run=args.dry_run)
+    try:
+        from devops_workspace.scaffold import copy_layers
 
-    template_path = get_template_path(workspace, args.type)
-    if not template_path.is_dir():
-        error(f"Template not found: {template_path}\n  Run: devops-init")
-        return 1
-
-    header(f"Applying template: {args.type}")
-    copy_template(template_path, project_dir, dry_run=args.dry_run)
-
-    header("Ensuring project files")
-    readme_path = project_dir / "README.md"
-    if readme_path.exists():
-        if not args.dry_run:
-            content = readme_path.read_text(encoding="utf-8")
-            if "<project-name>" in content:
-                readme_path.write_text(
-                    content.replace("<project-name>", args.name), encoding="utf-8"
-                )
-                info("  Updated: README.md")
-            else:
-                skip("  Exists:  README.md")
-    else:
-        ensure_file(readme_path, get_readme(args.type, args.name), dry_run=args.dry_run)
-
-    agents_path = project_dir / "AGENTS.md"
-    if agents_path.exists():
-        if not args.dry_run:
-            content = agents_path.read_text(encoding="utf-8")
-            if "<project-name>" in content:
-                agents_path.write_text(
-                    content.replace("<project-name>", args.name), encoding="utf-8"
-                )
-                info("  Updated: AGENTS.md")
-            else:
-                skip("  Exists:  AGENTS.md")
-    else:
-        ensure_file(
-            agents_path, get_agents_doc(args.type, args.name), dry_run=args.dry_run
+        copy_layers(
+            project_dir,
+            src,
+            ref,
+            project_type=args.type,
+            data={"repo_name": args.name, "repo_description": args.description},
+            pretend=args.dry_run,
         )
-
-    for rel_path, content in AGENT_REDIRECT_FILES:
-        ensure_file(project_dir / rel_path, content, dry_run=args.dry_run)
-
-    if not args.dry_run:
-        _replace_placeholders(project_dir, args.name)
+    except Exception as exc:  # Copier, git and network errors all end up here
+        error(
+            f"Copier could not render the templates: {exc}\n"
+            f"  Source: {src} @ {ref}\n"
+            "  Offline? Point --templates-src (or "
+            f"{TEMPLATES_SRC_ENV}) at a local clone of devops-templates."
+        )
+        return 1
+    if args.dry_run:
+        ok("  DryRun:  project + contract layers (nothing written)")
+    else:
+        ok(f"  Rendered: {args.type} project + contract layer")
 
     if args.no_git:
         skip("  Git:     skipped (--no-git)")
+    elif not git_available():
+        warn("git not found in PATH — skipping Git operations.")
     else:
         header("Git setup")
-        if not git_available():
-            warn("git not found in PATH — skipping Git operations.")
-        else:
-            git_init(project_dir, dry_run=args.dry_run)
-            if args.remote:
-                git_set_remote(project_dir, args.remote, dry_run=args.dry_run)
-            if args.initial_commit:
-                git_initial_commit(project_dir, dry_run=args.dry_run)
+        git_init(project_dir, dry_run=args.dry_run)
+        if args.remote:
+            git_set_remote(project_dir, args.remote, dry_run=args.dry_run)
 
     if args.type == "python":
-        header("Python environment")
-        if args.no_uv:
-            skip("  uv:      skipped (--no-uv)")
-        elif not uv_available():
-            warn(
-                "uv not found in PATH — skipping venv creation.\n"
-                "  Install: curl -LsSf https://astral.sh/uv/install.sh | sh\n"
-                "  Then run: uv venv && uv pip install -e . inside the project directory."
-            )
-        elif args.dry_run:
-            info("  DryRun:  uv venv")
-            info("  DryRun:  uv pip install -e .")
-        else:
-            import subprocess as _sp
+        python_env(project_dir, args)
 
-            info("  Running: uv venv")
-            r = _sp.run(["uv", "venv"], cwd=project_dir, capture_output=True, text=True)
-            if r.returncode != 0:
-                warn(f"uv venv failed: {r.stderr.strip()}")
-            else:
-                ok("  uv:      .venv created")
-                info("  Running: uv pip install -e .")
-                r2 = _sp.run(
-                    ["uv", "pip", "install", "-e", "."],
-                    cwd=project_dir,
-                    capture_output=True,
-                    text=True,
-                )
-                if r2.returncode != 0:
-                    warn(f"uv pip install failed: {r2.stderr.strip()}")
-                else:
-                    ok("  uv:      project installed in editable mode")
+    if args.initial_commit and not args.no_git and git_available():
+        header("Initial commit")
+        git_initial_commit(
+            project_dir,
+            message=f"chore: scaffold {args.type} project from devops-templates {ref}",
+            dry_run=args.dry_run,
+        )
 
     header("Done")
     info(f"  Project ready: {project_dir}")
+    info("  Next:          fill in the TODOs in README.md and AGENTS.md, then")
+    info(f"                 cd {project_dir} && scripts/check.sh && wt doctor")
     info(f"  Open with:     code {project_dir}")
     return 0
 

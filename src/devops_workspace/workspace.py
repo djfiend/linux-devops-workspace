@@ -1,19 +1,20 @@
 """
-lib/workspace.py
-----------------
-Shared logic for all devops-bootstrap scripts.
+devops_workspace.workspace
+--------------------------
+Shared logic for the devops-* commands.
 
 Covers:
   - ANSI color output
   - Workspace path resolution
   - Idempotent folder and file creation
   - Git availability checks
-  - Template type registry
+  - Project types and the devops-templates source (Copier) they scaffold from
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -169,34 +170,6 @@ def sync_file(path: Path, content: str, dry_run: bool = False) -> bool:
     return True
 
 
-def copy_template(template_path: Path, dest_path: Path, dry_run: bool = False) -> None:
-    """
-    Copy all files from a template directory into dest_path.
-    Skips files that already exist. Preserves hidden files (.gitignore etc.).
-    """
-    if not template_path.is_dir():
-        raise FileNotFoundError(f"Template directory not found: {template_path}")
-
-    for src in template_path.rglob("*"):
-        if src.is_dir():
-            continue
-
-        relative = src.relative_to(template_path)
-        dst = dest_path / relative
-
-        if dst.exists():
-            skip(f"  Skipped: {relative} (already exists)")
-            continue
-
-        if dry_run:
-            ok(f"  DryRun:  {relative}")
-            continue
-
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-        ok(f"  Copied:  {relative}")
-
-
 # ---------------------------------------------------------------------------
 # Git helpers
 # ---------------------------------------------------------------------------
@@ -241,7 +214,9 @@ def git_run(args: list[str], cwd: Path) -> tuple[int, str, str]:
     return result.returncode, result.stdout.strip(), result.stderr.strip()
 
 
-def git_init(project_path: Path, dry_run: bool = False) -> bool:
+def git_init(project_path: Path, branch: str = "main", dry_run: bool = False) -> bool:
+    """git init with an explicit initial branch: the templates' wt.base and CI
+    trigger expect it, whatever init.defaultBranch says (git >= 2.28)."""
     git_dir = project_path / ".git"
 
     if git_dir.exists():
@@ -249,15 +224,15 @@ def git_init(project_path: Path, dry_run: bool = False) -> bool:
         return False
 
     if dry_run:
-        ok("  DryRun:  git init")
+        ok(f"  DryRun:  git init --initial-branch={branch}")
         return False
 
-    rc, _, stderr = git_run(["init"], cwd=project_path)
+    rc, _, stderr = git_run(["init", f"--initial-branch={branch}"], cwd=project_path)
     if rc != 0:
         error(f"git init failed: {stderr}")
         return False
 
-    ok("  Git:     initialized repository")
+    ok(f"  Git:     initialized repository (branch {branch})")
     return True
 
 
@@ -309,9 +284,12 @@ def git_clone(remote_url: str, dest_path: Path, dry_run: bool = False) -> bool:
     return True
 
 
-def git_initial_commit(project_path: Path, dry_run: bool = False) -> None:
+def git_initial_commit(
+    project_path: Path, message: str = "Initial commit", dry_run: bool = False
+) -> None:
+    """Commit everything in a freshly created repo (nothing else can be in it)."""
     if dry_run:
-        ok("  DryRun:  git add -A && git commit -m 'Initial commit'")
+        ok(f"  DryRun:  git add -A && git commit -m '{message}'")
         return
 
     if not git_identity_configured(cwd=project_path):
@@ -325,7 +303,7 @@ def git_initial_commit(project_path: Path, dry_run: bool = False) -> None:
         return
 
     git_run(["add", "-A"], cwd=project_path)
-    rc, _, stderr = git_run(["commit", "-m", "Initial commit"], cwd=project_path)
+    rc, _, stderr = git_run(["commit", "-m", message], cwd=project_path)
 
     if rc != 0:
         error(f"git commit failed: {stderr}")
@@ -334,50 +312,56 @@ def git_initial_commit(project_path: Path, dry_run: bool = False) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Agent instruction files
+# Project types and templates
 # ---------------------------------------------------------------------------
 
-# AGENTS.md (https://agents.md) is the vendor-neutral convention for coding-agent
-# instructions. Every scaffolded project gets one as the single source of truth,
-# plus these small files so tool-specific readers find it without duplicating the
-# content: redirect stubs for tools that only read their own file name, and a
-# config file for tools that can be told to read AGENTS.md directly (Gemini CLI's
-# documented `context.fileName` setting). Add a tuple here to support another tool.
-AGENT_REDIRECT_FILES: tuple[tuple[str, str], ...] = (
-    ("CLAUDE.md", "See @AGENTS.md for full project instructions.\n"),
-    (
-        ".github/copilot-instructions.md",
-        """\
-This project's coding-agent instructions live in [AGENTS.md](../AGENTS.md) at the
-project root. Treat that file as authoritative for conventions, commands, and
-constraints.
-""",
-    ),
-    (
-        ".gemini/settings.json",
-        """\
-{
-  "context": {
-    "fileName": ["AGENTS.md"]
-  }
-}
-""",
-    ),
-    (
-        ".clinerules",
-        """\
-This project follows the AGENTS.md standard (https://agents.md). See AGENTS.md at
-the project root for full instructions before making changes.
-""",
-    ),
-)
-
-
-# ---------------------------------------------------------------------------
-# Template registry
-# ---------------------------------------------------------------------------
-
+# The `project_type` choices of the devops-templates `project` template.
 VALID_TYPES = ("python", "bash", "generic", "ansible", "docker", "terraform")
+
+# Since v5.0.0 devops-new scaffolds with Copier from djfiend/devops-templates: the
+# `project` template, then the `contract` layer on top. Each toolkit release pins
+# one templates release, and the gate (scripts/check.sh) tests exactly that one.
+# Override per run with --templates-src/--templates-ref, or for a shell with
+# DEVOPS_TEMPLATES_SRC/DEVOPS_TEMPLATES_REF (a local clone works offline).
+TEMPLATES_URL = "https://github.com/djfiend/devops-templates.git"
+TEMPLATES_REF = "v1.1.0"
+TEMPLATES_SRC_ENV = "DEVOPS_TEMPLATES_SRC"
+TEMPLATES_REF_ENV = "DEVOPS_TEMPLATES_REF"
+
+# Layers, in the order they are applied and updated (answers file per template).
+TEMPLATE_LAYERS = ("project", "contract")
+
+# Project names: kebab-case, starting with a letter (the template validates the same).
+KEBAB_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+
+
+def is_local_source(src: str) -> bool:
+    """True when a template source is a directory on this machine, not a git URL."""
+    return (
+        "://" not in src
+        and not src.startswith("git@")
+        and Path(src).expanduser().is_dir()
+    )
+
+
+def resolve_templates(
+    src: str | None = None, ref: str | None = None
+) -> tuple[str, str]:
+    """Return (source, ref) for devops-templates.
+
+    Precedence: argument, then environment variable, then the pinned default.
+    A local source with no ref given uses its HEAD, uncommitted changes included,
+    which is how an unreleased template is tested.
+    """
+    src = src or os.environ.get(TEMPLATES_SRC_ENV) or TEMPLATES_URL
+    ref = ref or os.environ.get(TEMPLATES_REF_ENV)
+    local = is_local_source(src)
+    if local:
+        src = str(Path(src).expanduser().resolve())
+    if not ref:
+        ref = "HEAD" if local else TEMPLATES_REF
+    return src, ref
+
 
 # Oldest Python the toolkit supports. Also in pyproject.toml (requires-python and
 # [tool.ruff] target-version), scripts/check.sh and the CI matrix — change them together.
@@ -403,15 +387,3 @@ def legacy_toolkit_copies(devops_root: Path) -> list[Path]:
         for rel in LEGACY_TOOLKIT_FILES
         if (devops_root / rel).is_file()
     ]
-
-
-def get_template_name(project_type: str) -> str:
-    return f"project-{project_type}"
-
-
-def get_templates_root(workspace_path: Path) -> Path:
-    return workspace_path / "templates"
-
-
-def get_template_path(workspace_path: Path, project_type: str) -> Path:
-    return get_templates_root(workspace_path) / get_template_name(project_type)

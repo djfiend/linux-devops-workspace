@@ -25,13 +25,14 @@ from devops_workspace import __version__
 from devops_workspace.cli.init_workspace import ROOT_README
 from devops_workspace.workspace import (
     MIN_PYTHON,
-    VALID_TYPES,
+    TEMPLATES_REF,
     _c,
     git_available,
     git_identity_configured,
     header,
     info,
     legacy_toolkit_copies,
+    resolve_templates,
     resolve_workspace_path,
 )
 
@@ -91,89 +92,7 @@ REQUIRED_DIRS = [
     "docs/learning",
     "experiments",
     "libraries",
-    "templates",
 ]
-
-TEMPLATE_SUBDIRS: dict[str, list[str]] = {
-    "project-python": [".vscode", ".github", "src", "docs", "scripts", "tests"],
-    "project-bash": [".github", "src", "docs", "scripts", "tests"],
-    "project-generic": [".github", "src", "docs", "scripts", "tests"],
-    "project-ansible": [
-        ".github",
-        "roles",
-        "inventory",
-        "group_vars",
-        "host_vars",
-        "playbooks",
-        "docs",
-    ],
-    "project-docker": [".github", "src", "docs", "scripts", "tests", "config"],
-    "project-terraform": [
-        ".github",
-        "modules",
-        "environments",
-        "environments/dev",
-        "environments/staging",
-        "environments/prod",
-        "docs",
-    ],
-}
-
-# Agent-instruction files: AGENTS.md is the canonical source, seeded per template
-# type; the rest are identical redirect stubs seeded from AGENT_REDIRECT_FILES.
-AGENT_FILES: list[str] = [
-    "AGENTS.md",
-    "CLAUDE.md",
-    ".github/copilot-instructions.md",
-    ".gemini/settings.json",
-    ".clinerules",
-]
-
-TEMPLATE_FILES: dict[str, list[str]] = {
-    "project-python": [
-        ".gitignore",
-        ".vscode/settings.json",
-        "README.md",
-        "pyproject.toml",
-        "src/__init__.py",
-        "tests/__init__.py",
-    ]
-    + AGENT_FILES,
-    "project-bash": [".gitignore", "README.md", "scripts/main.sh", "scripts/lib.sh"]
-    + AGENT_FILES,
-    "project-generic": [".gitignore", "README.md"] + AGENT_FILES,
-    "project-ansible": [
-        ".gitignore",
-        "README.md",
-        "ansible.cfg",
-        "requirements.yml",
-        "inventory/hosts.yml",
-        "group_vars/all.yml",
-        "playbooks/site.yml",
-    ]
-    + AGENT_FILES,
-    "project-docker": [
-        ".gitignore",
-        ".dockerignore",
-        "README.md",
-        "Dockerfile",
-        "docker-compose.yml",
-        ".env.example",
-        "src/main.py",
-    ]
-    + AGENT_FILES,
-    "project-terraform": [
-        ".gitignore",
-        "README.md",
-        "main.tf",
-        "variables.tf",
-        "outputs.tf",
-        "environments/dev/terraform.tfvars",
-        "environments/staging/terraform.tfvars",
-        "environments/prod/terraform.tfvars",
-    ]
-    + AGENT_FILES,
-}
 
 TOOL_CHECKS = [
     ("git", "Install with: sudo apt install git", False),
@@ -226,33 +145,55 @@ def check_root_readme(suite: TestSuite, workspace: Path) -> None:
         )
 
 
-def check_templates(suite: TestSuite, workspace: Path) -> None:
-    templates_root = workspace / "templates"
-    for template_type in VALID_TYPES:
-        template_name = f"project-{template_type}"
-        template_dir = templates_root / template_name
+def check_scaffolding(suite: TestSuite, workspace: Path) -> None:
+    """devops-new's prerequisites: a supported Copier and a reachable template source."""
+    from devops_workspace.scaffold import COPIER_BELOW, COPIER_MIN, copier_supported
+    from devops_workspace.scaffold import copier_version as _copier_version
 
-        if not template_dir.is_dir():
-            suite.fail(
-                f"Template: {template_name}", f"Missing directory: {template_dir}"
-            )
-            continue
+    want = ">={}.{},<{}".format(*COPIER_MIN, *COPIER_BELOW)
+    v = _copier_version()
+    if v is None:
+        suite.fail(
+            "Copier importable",
+            "Not installed with the toolkit — reinstall devops-workspace (uv tool install --reinstall …)",
+        )
+    elif copier_supported(v):
+        suite.ok(f"Copier {v}", f"supported range {want}")
+    else:
+        suite.fail(f"Copier {v}", f"devops-workspace {__version__} supports {want}")
 
-        suite.ok(f"Template: {template_name}")
+    src, ref = resolve_templates()
+    label = f"Templates: {src} @ {ref}"
+    if ref != TEMPLATES_REF:
+        label += f" (pinned: {TEMPLATES_REF})"
+    probe = (
+        subprocess.run(
+            ["git", "ls-remote", "--exit-code", src, ref, f"refs/tags/{ref}"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if git_available() and ref != "HEAD"
+        else None
+    )
+    if probe is None:
+        suite.ok(label, "local source, HEAD")
+    elif probe.returncode == 0:
+        suite.ok(label, "reachable")
+    else:
+        suite.warn(
+            label,
+            "Not reachable (offline?) — devops-new needs it. Work offline with "
+            "DEVOPS_TEMPLATES_SRC=<a local clone of devops-templates>.",
+        )
 
-        for sub in TEMPLATE_SUBDIRS.get(template_name, []):
-            sub_path = template_dir / sub
-            if sub_path.is_dir():
-                suite.ok(f"  {template_name}/{sub}")
-            else:
-                suite.fail(f"  {template_name}/{sub}", f"Missing: {sub_path}")
-
-        for f in TEMPLATE_FILES.get(template_name, []):
-            file_path = template_dir / f
-            if file_path.is_file():
-                suite.ok(f"  {template_name}/{f}")
-            else:
-                suite.fail(f"  {template_name}/{f}", f"Missing: {file_path}")
+    legacy = workspace / "templates"
+    if legacy.is_dir():
+        suite.warn(
+            f"Unused: {legacy}",
+            "Workspace templates are unused since v5.0.0 — remove the directory when ready",
+        )
 
 
 def check_git(suite: TestSuite) -> None:
@@ -327,7 +268,7 @@ def main() -> int:
         ("Workspace root", lambda: check_workspace_root(suite, workspace)),
         ("Workspace directories", lambda: check_workspace_dirs(suite, workspace)),
         ("Workspace README", lambda: check_root_readme(suite, workspace)),
-        ("Templates", lambda: check_templates(suite, workspace)),
+        ("Scaffolding", lambda: check_scaffolding(suite, workspace)),
         ("Git", lambda: check_git(suite)),
         ("Tools", lambda: check_tools(suite)),
         ("Python", lambda: check_python_version(suite)),
