@@ -20,6 +20,10 @@ Upgrading from v4? Follow [docs/migrating-to-v5.md](docs/migrating-to-v5.md).
 From v3 (scripts copied into `~/devops/`)? Start with
 [docs/migrating-to-v4.md](docs/migrating-to-v4.md). Release notes: [CHANGELOG.md](CHANGELOG.md).
 
+Running it day to day — workflows, the gate, releases, troubleshooting:
+[docs/operations.md](docs/operations.md). How this repo, devops-templates and the
+library fit together: [docs/system-integration.md](docs/system-integration.md).
+
 ---
 
 ## Install
