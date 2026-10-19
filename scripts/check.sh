@@ -5,30 +5,31 @@
 # same script, so a local pass and a CI pass mean the same thing (C5.2).
 #
 # Steps (all run; the summary lists every failure):
-#   1. ruff check            lint, explicit rule set in pyproject.toml [tool.ruff]
-#   2. ruff format --check   formatting
-#   3. shellcheck            shell scripts: scripts/, wt (src/devops_workspace/wt/), tests/wt/
-#   4. actionlint            GitHub Actions workflows (.github/workflows/)
-#   5. compile               every .py compiles under the running Python (no byte-code written)
-#   6. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
-#   7. wt suite              tests/wt/test_wt.sh (throwaway repos, isolated HOME)
-#   8. package               uv build (wheel + sdist) → uv tool install the wheel into a temp
+#   1. python >= 3.10        the running interpreter ($PYTHON) is at least Python 3.10
+#   2. ruff check            lint, explicit rule set in pyproject.toml [tool.ruff]
+#   3. ruff format --check   formatting
+#   4. shellcheck            shell scripts: scripts/, wt (src/devops_workspace/wt/), tests/wt/
+#   5. actionlint            GitHub Actions workflows (.github/workflows/)
+#   6. compile               every .py compiles under the running Python (no byte-code written)
+#   7. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
+#   8. wt suite              tests/wt/test_wt.sh (throwaway repos, isolated HOME)
+#   9. package               uv build (wheel + sdist) → uv tool install the wheel into a temp
 #                            tool dir under $PYTHON; every console script answers --help;
 #                            version agrees across pyproject.toml, `wt --version` and any v* tag
 #                            on HEAD
-#   9. integration           with the INSTALLED console scripts, in a throwaway HOME (the real
+#  10. integration           with the INSTALLED console scripts, in a throwaway HOME (the real
 #                            ~/devops is never touched): devops-init → devops-new for every
 #                            type from the pinned templates release (--initial-commit) →
 #                            --dry-run / --force / bad-name / identity checks → devops-update
 #                            (dirty tree refused; no-op at the pinned ref; a real update to a
 #                            newer local template tag with --commit) → devops-list → devops-test
-#  10. scaffold gates        every project scaffolded in step 9: `wt doctor` 0 failed, then the
+#  11. scaffold gates        every project scaffolded in step 10: `wt doctor` 0 failed, then the
 #                            scaffold's OWN scripts/check.sh, and the tree stays clean. A tool it
 #                            needs that is missing here (bats, docker, terraform, tflint) is a
 #                            SKIP; --strict (CI) makes it a failure
 #
 # Requirements: bash, git, python3 (>= 3.10), uv, and network access to GitHub and PyPI:
-# steps 9-10 render djfiend/devops-templates at the toolkit's pinned release
+# steps 10-11 render djfiend/devops-templates at the toolkit's pinned release
 # (TEMPLATES_REF in src/devops_workspace/workspace.py). Offline, or to test an unreleased
 # template, set DEVOPS_TEMPLATES_SRC to a local clone (its HEAD is used). Lint tools are
 # pinned below and run through uvx; the build backend (hatchling) comes from pyproject.toml.
