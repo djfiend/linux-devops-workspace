@@ -5,6 +5,20 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
+## v5.0.1 — 2026-10-23
+
+### Changed
+
+- Pins devops-templates `v1.1.1` (`TEMPLATES_REF`). New projects get a seeded
+  `AGENTS.md` that describes the guard hook and CI accurately: the hook blocks
+  main-checkout edits and edits from one linked worktree into another, while a
+  main-checkout session may edit linked worktrees; CI checks the gate, not scope,
+  ownership, attribution, handoffs or approvals (library audit 2026-10-19).
+  Existing projects keep their seeded `AGENTS.md`; `devops-update` moves only
+  `_commit`.
+- This repo's contract layer updated to `v1.1.1` (`_commit` only); its
+  `AGENTS.md` and `docs/operations.md` carry the same wording fix.
+
 ## v5.0.0 — 2026-10-17
 
 Adoption phase 6: project types become Copier templates in

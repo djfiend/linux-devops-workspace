@@ -1,6 +1,6 @@
 # devops-workspace — Operations Guide
 
-**Applies to:** devops-workspace v5.0.0 (pins devops-templates `v1.1.0`)
+**Applies to:** devops-workspace v5.0.1 (pins devops-templates `v1.1.1`)
 **Audience:** the owner (Josh) and agents running day-to-day work with the toolkit
 **Related:** [README](../README.md) (install, command reference) ·
 [technical reference](devops-bootstrap-technical-reference.md) (module internals) ·
@@ -28,7 +28,7 @@ flowchart LR
         sc["scaffold.py<br/>all Copier calls"]
     end
     copier[["Copier >=9.4,<10<br/>(runtime dependency)"]]
-    tpl[("djfiend/devops-templates<br/>tag v1.1.0")]
+    tpl[("djfiend/devops-templates<br/>tag v1.1.1")]
     wsdir[("~/devops/dev<br/>projects/ docs/ experiments/ libraries/")]
     proj[("a project repo<br/>.copier-answers.*.yml<br/>.wtconfig")]
 
@@ -242,10 +242,10 @@ Guard rails that are enforced, not just written down:
 
 | Control | Where | Effect |
 |---|---|---|
-| Main-checkout guard hook | `.claude/hooks/main-checkout-guard.py` | Blocks Claude Code edits to the main checkout (except `wt.mainEditAllow`) and to other workers' worktrees, judged by the target file |
+| Main-checkout guard hook | `.claude/hooks/main-checkout-guard.py` | Judges each Claude Code file edit by the target file's checkout: blocks the main checkout (except `wt.mainEditAllow`) and edits from one linked worktree into another. A main-checkout session may edit linked worktrees (deliberate, no ownership); shell writes are not seen |
 | Permission rules | `.claude/settings.json` | `git push`, `merge`, `tag`, `wt rm` ask; force-push, `reset --hard`, `clean`, `branch -D`, `worktree prune`, `add -A/.` denied |
 | `wt rm` | `wt.sh` | Refuses on a dirty worktree or unmerged branch *before* touching either; only `git branch -d` |
-| Gate | `scripts/check.sh` | Same script locally and in CI |
+| Gate | `scripts/check.sh` | Same script locally and in CI, for every tool's changes. It checks code and contract structure, not scope, ownership, attribution, handoffs or approvals — those are review |
 
 Other agents (Copilot, Gemini CLI, Cline, Codex) are bound by `AGENTS.md`, the gate
 and review only — see the enforcement table in `AGENTS.md`.
