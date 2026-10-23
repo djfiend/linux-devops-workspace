@@ -1,6 +1,6 @@
 # devops-workspace — Operations Guide
 
-**Applies to:** devops-workspace v5.0.0 (pins devops-templates `v1.1.0`)
+**Applies to:** devops-workspace v5.0.1 (pins devops-templates `v1.1.1`)
 **Audience:** the owner (Josh) and agents running day-to-day work with the toolkit
 **Related:** [README](../README.md) (install, command reference) ·
 [technical reference](devops-bootstrap-technical-reference.md) (module internals) ·
@@ -28,7 +28,7 @@ flowchart LR
         sc["scaffold.py<br/>all Copier calls"]
     end
     copier[["Copier >=9.4,<10<br/>(runtime dependency)"]]
-    tpl[("djfiend/devops-templates<br/>tag v1.1.0")]
+    tpl[("djfiend/devops-templates<br/>tag v1.1.1")]
     wsdir[("~/devops/dev<br/>projects/ docs/ experiments/ libraries/")]
     proj[("a project repo<br/>.copier-answers.*.yml<br/>.wtconfig")]
 

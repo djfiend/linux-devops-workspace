@@ -3,7 +3,7 @@
 **Version:** 5.0 (Copier templates)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.10+, Git, Bash, uv, Linux  
-**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.0.0` (README § Install; upgrading from v4: `docs/migrating-to-v5.md`; from v3: `docs/migrating-to-v4.md` first)
+**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.0.1` (README § Install; upgrading from v4: `docs/migrating-to-v5.md`; from v3: `docs/migrating-to-v4.md` first)
 
 ---
 
@@ -171,7 +171,7 @@ uv_available()    # → bool: is uv in PATH?
 VALID_TYPES        # ("python", "bash", "generic", "ansible", "docker", "terraform") —
                    #  the project_type choices of devops-templates' `project` template
 TEMPLATES_URL      # https://github.com/djfiend/devops-templates.git
-TEMPLATES_REF      # "v1.1.0" — the templates release this toolkit release pins
+TEMPLATES_REF      # "v1.1.1" — the templates release this toolkit release pins
                    #  (the gate scaffolds every type from exactly this one)
 TEMPLATE_LAYERS    # ("project", "contract") — apply and update order
 KEBAB_RE           # valid project names
@@ -355,7 +355,7 @@ devops-new --name existing-project --type python --force
 
 # Render from a local templates clone (its HEAD), or another release
 devops-new --name demo --type bash --templates-src ~/devops/dev/projects/devops-templates
-devops-new --name demo --type bash --templates-ref v1.1.0
+devops-new --name demo --type bash --templates-ref v1.1.1
 
 # Preview without making changes
 devops-new --name my-tool --type terraform --dry-run
@@ -536,7 +536,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
 # Install the toolkit (private repo: SSH key on GitHub, or HTTPS + gh auth setup-git)
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.0.0
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.0.1
 uv tool update-shell              # once, if ~/.local/bin is not on PATH
 
 devops-init
@@ -706,6 +706,10 @@ For the full template (gate, CI, agent files), scaffold a fresh project with
 `copier copy` (devops-templates README).
 
 ---
+
+Workspace model v5.0.1 — pins devops-templates v1.1.1, whose seeded `AGENTS.md`
+states the guard-hook and CI boundaries accurately (library audit 2026-10-19);
+the same wording fix in this repo's `AGENTS.md` and operations guide. No code change.
 
 Workspace model v5.0 — projects are rendered with Copier from devops-templates
 (`project` then `contract`, pinned `TEMPLATES_REF` v1.1.0); every type gets a real

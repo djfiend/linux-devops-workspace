@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-10-17 — devops-workspace v5.0.0, devops-templates v1.1.0
+**As of:** 2026-10-23 — devops-workspace v5.0.1, devops-templates v1.1.1
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -42,7 +42,7 @@ flowchart TB
     subgraph tk["djfiend/linux-devops-workspace (private)"]
         cli["devops-new / devops-update<br/>(Copier Python API)"]
         wtt["wt + wt doctor"]
-        pin["TEMPLATES_REF = v1.1.0"]
+        pin["TEMPLATES_REF = v1.1.1"]
     end
 
     subgraph adopters["Adopting repos"]
@@ -114,14 +114,16 @@ flowchart LR
     subgraph tplrel["devops-templates releases"]
         t100["v1.0.0<br/>2026-10-15<br/>contract"]
         t110["v1.1.0<br/>2026-10-17<br/>+ project"]
-        t100 --> t110
+        t111["v1.1.1<br/>2026-10-23<br/>wording fix"]
+        t100 --> t110 --> t111
     end
     subgraph tkrel["devops-workspace releases"]
         k401["v4.0.1<br/>wt + doctor"]
         k500["v5.0.0<br/>2026-10-17<br/>Copier scaffolding"]
-        k401 --> k500
+        k501["v5.0.1<br/>2026-10-23<br/>pin v1.1.1"]
+        k401 --> k500 --> k501
     end
-    k500 -- "TEMPLATES_REF pins" --> t110
+    k501 -- "TEMPLATES_REF pins" --> t111
     t110 -- "README: wt doctor needs<br/>devops-workspace ≥ v4.0.1" --> k401
 ```
 
@@ -133,14 +135,14 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Current version matrix (verified 2026-10-17)
+### Current version matrix (verified 2026-10-23)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
-| linux-devops-workspace | v1.1.0 | — (predates the project template) | the toolkit itself |
-| devops-templates | v1.0.0 | — | v1.1.0 changed no contract-rendered file; an update would only bump `_commit` |
+| linux-devops-workspace | v1.1.1 | — (predates the project template) | the toolkit itself |
+| devops-templates | v1.1.0 | — | dogfoods its latest release (decision 2026-10-18); its update to v1.1.1 is pending and moves only `_commit` |
 | library | v1.0.0 | — | gate `python3 scripts/library-lint.py --changed`; `mainEditAllow` INDEX.md, GOVERNANCE.md, README.md, claude-outputs/ |
-| new scaffolds | v1.1.0 | v1.1.0 | via `devops-new` |
+| new scaffolds | v1.1.1 | v1.1.1 | via `devops-new` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo.
 
