@@ -21,6 +21,7 @@ Console scripts (`[project.scripts]` in `pyproject.toml`); each documents its us
 
 **Gate (contract C5):** `scripts/check.sh` — the one command that must exit 0 before handoff, declared as `wt.gate` in [`.wtconfig`](.wtconfig). CI (`.github/workflows/check.yml`) runs the same script with `--strict` on Python 3.10 and 3.14, after installing bats, terraform and tflint. It runs every step and prints a summary:
 
+- `python >= 3.10`: the running interpreter (`$PYTHON`, default `python3`) is at least Python 3.10, the toolkit's floor
 - `ruff check` and `ruff format --check` (settings in `pyproject.toml` `[tool.ruff]`; ruff version pinned in `check.sh`)
 - `shellcheck` on `scripts/*.sh`, `wt.sh` and `tests/wt/*.sh`; `actionlint` on the workflows
 - compile every `.py` under the running Python
