@@ -31,6 +31,7 @@ import argparse
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from devops_workspace.workspace import (
     KEBAB_RE,
@@ -83,7 +84,8 @@ def parse_args() -> argparse.Namespace:
         "--name",
         "-n",
         metavar="NAME",
-        help="Project name, kebab-case. Required unless --clone is given, in "
+        help="Project name (scaffolding: kebab-case; cloning: a single directory name). "
+        "Required unless --clone is given, in "
         "which case it defaults to the repo name from the URL.",
     )
     parser.add_argument(
@@ -147,12 +149,47 @@ def parse_args() -> argparse.Namespace:
 
 
 def _name_from_clone_url(url: str) -> str:
-    return url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
+    if "://" in url:
+        path = urlsplit(url).path
+    else:
+        path = url
+        # Git's SCP-style host:path syntax, including a repository at host:repo.git.
+        host, colon, remote_path = path.partition(":")
+        if colon and "/" not in host:
+            path = remote_path
+    return path.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
 
 
 def clone(args: argparse.Namespace, projects: Path, workspace: Path) -> int:
-    name = args.name or _name_from_clone_url(args.clone)
+    try:
+        name = args.name if args.name is not None else _name_from_clone_url(args.clone)
+    except ValueError as exc:
+        error(
+            f"Cannot infer clone name: {exc}. Use --name with a single directory name."
+        )
+        return 1
+    if (
+        not name
+        or name in (".", "..")
+        or "/" in name
+        or "\\" in name
+        or any(ord(c) < 32 or ord(c) == 127 for c in name)
+    ):
+        error(
+            "Clone name must be a single directory name, without path separators, "
+            "control characters, or '.' / '..'. Use --name to override the inferred name."
+        )
+        return 1
     project_dir = projects / name
+    try:
+        if project_dir.resolve().parent != projects.resolve():
+            error(
+                f"Clone destination must be directly inside {projects}: {project_dir}"
+            )
+            return 1
+    except (OSError, RuntimeError) as exc:
+        error(f"Cannot resolve clone destination: {exc}")
+        return 1
 
     header("Clone Existing Project")
     info(f"  Name:      {name}")
@@ -162,7 +199,7 @@ def clone(args: argparse.Namespace, projects: Path, workspace: Path) -> int:
     if args.dry_run:
         info("  Mode:      DRY RUN")
 
-    if project_dir.exists():
+    if project_dir.exists() or project_dir.is_symlink():
         error(f"Project directory already exists: {project_dir}")
         return 1
 

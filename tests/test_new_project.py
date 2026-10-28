@@ -137,5 +137,200 @@ class InitialCommitSafety(unittest.TestCase):
         self.assertEqual(self.git("status", "--porcelain"), "")
 
 
+class CloneDestinationSafety(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.workspace = self.root / "workspace"
+        self.projects = self.workspace / "projects"
+        self.source = self.root / "Source_App.v2.git"
+        self.source.mkdir()
+        self.command = shlex.split(os.environ.get("DEVOPS_NEW", "devops-new"))
+        self.env = {
+            **os.environ,
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_AUTHOR_NAME": "Gate Author",
+            "GIT_AUTHOR_EMAIL": "author@example.invalid",
+            "GIT_COMMITTER_NAME": "Gate Committer",
+            "GIT_COMMITTER_EMAIL": "committer@example.invalid",
+        }
+        self.git(self.source, "init", "-q", "--initial-branch=main")
+        (self.source / "README.md").write_text("local clone fixture\n")
+        self.git(self.source, "add", "README.md")
+        self.git(self.source, "commit", "-qm", "fixture")
+
+    def git(self, path, *args):
+        return subprocess.run(
+            ["git", "-C", str(path), *args],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    def clone(self, name=None, *, source=None, dry_run=False):
+        args = [
+            *self.command,
+            "--clone",
+            str(self.source) if source is None else source,
+            "--workspace",
+            str(self.workspace),
+        ]
+        if name is not None:
+            args += ["--name", name]
+        if dry_run:
+            args += ["--dry-run"]
+        return subprocess.run(args, env=self.env, capture_output=True, text=True)
+
+    def snapshot(self):
+        return {
+            p.relative_to(self.root).as_posix(): (
+                os.readlink(p) if p.is_symlink() else p.read_bytes()
+            )
+            for p in self.root.rglob("*")
+            if p.is_symlink() or p.is_file()
+        }
+
+    def test_invalid_explicit_names_are_refused_before_writes(self):
+        names = [
+            "../escaped",
+            "nested/repo",
+            str(self.root / "absolute-escape"),
+            ".",
+            "..",
+            "",
+            "nested\\repo",
+            "line\nbreak",
+        ]
+        for name in names:
+            for dry_run in (False, True):
+                with self.subTest(name=name, dry_run=dry_run):
+                    before = self.snapshot()
+                    result = self.clone(name, dry_run=dry_run)
+                    self.assertEqual(
+                        result.returncode, 1, result.stdout + result.stderr
+                    )
+                    self.assertIn("single directory name", result.stderr)
+                    self.assertFalse(self.workspace.exists())
+                    self.assertEqual(self.snapshot(), before)
+
+    def test_invalid_inferred_names_are_refused_in_preview(self):
+        # Remote-looking inputs are previews only: no credentials or network needed.
+        for source in (
+            "https://example.invalid/",
+            "https://example.invalid/.git",
+            "https://example.invalid/..",
+            "git@example.invalid:",
+            "file:///",
+            "ssh://[invalid",
+        ):
+            with self.subTest(source=source):
+                result = self.clone(source=source, dry_run=True)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("single directory name", result.stderr)
+                self.assertFalse(self.workspace.exists())
+
+    def test_non_kebab_names_clone_inside_projects(self):
+        for name in ("Legacy_App.v2", "App Notes"):
+            with self.subTest(name=name):
+                result = self.clone(name)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                dest = self.projects / name
+                self.assertEqual(dest.resolve().parent, self.projects.resolve())
+                self.assertEqual(
+                    self.git(dest, "rev-parse", "HEAD"),
+                    self.git(self.source, "rev-parse", "HEAD"),
+                )
+                self.assertEqual(self.git(dest, "status", "--porcelain"), "")
+                self.assertFalse((dest / ".copier-answers.project.yml").exists())
+
+    def test_local_source_name_is_inferred_and_cloned(self):
+        result = self.clone(source=str(self.source) + "/")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            self.git(self.projects / "Source_App.v2", "rev-parse", "HEAD"),
+            self.git(self.source, "rev-parse", "HEAD"),
+        )
+
+    def test_file_url_source_is_inferred_and_cloned(self):
+        result = self.clone(source=self.source.as_uri())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            self.git(self.projects / "Source_App.v2", "rev-parse", "HEAD"),
+            self.git(self.source, "rev-parse", "HEAD"),
+        )
+
+    def test_standard_url_forms_infer_the_repository_name(self):
+        for source in (
+            "git@example.invalid:Legacy_App.git",
+            "git@example.invalid:org/Legacy_App.git",
+            "ssh://git@example.invalid/org/Legacy_App.git",
+            "https://example.invalid/org/Legacy_App.git",
+        ):
+            with self.subTest(source=source):
+                result = self.clone(source=source, dry_run=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(
+                    f"Path:      {self.projects / 'Legacy_App'}\n", result.stdout
+                )
+                self.assertFalse(self.workspace.exists())
+
+    def test_symlinks_cannot_redirect_clones_outside_projects(self):
+        self.projects.mkdir(parents=True)
+        outside = self.root / "outside"
+        outside.mkdir()
+        for target in (outside / "new-repo", outside):
+            link = self.projects / "redirect"
+            link.symlink_to(target, target_is_directory=True)
+            try:
+                for dry_run in (False, True):
+                    with self.subTest(target=target, dry_run=dry_run):
+                        before = self.snapshot()
+                        result = self.clone("redirect", dry_run=dry_run)
+                        self.assertEqual(
+                            result.returncode, 1, result.stdout + result.stderr
+                        )
+                        self.assertEqual(self.snapshot(), before)
+                        self.assertEqual(list(outside.iterdir()), [])
+            finally:
+                link.unlink()
+
+    def test_existing_destinations_are_preserved(self):
+        self.projects.mkdir(parents=True)
+        for name, directory in (("existing-dir", True), ("existing-file", False)):
+            path = self.projects / name
+            if directory:
+                path.mkdir()
+            else:
+                path.write_text("keep me\n")
+            with self.subTest(name=name):
+                before = self.snapshot()
+                result = self.clone(name)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(self.snapshot(), before)
+
+    def test_dangling_symlink_inside_projects_is_preserved(self):
+        self.projects.mkdir(parents=True)
+        (self.projects / "dangling").symlink_to("missing", target_is_directory=True)
+        before = self.snapshot()
+        result = self.clone("dangling")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("already exists", result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_symlinked_projects_directory_is_supported(self):
+        self.workspace.mkdir()
+        real_projects = self.root / "real-projects"
+        real_projects.mkdir()
+        self.projects.symlink_to(real_projects, target_is_directory=True)
+        result = self.clone("safe-name")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            self.git(real_projects / "safe-name", "rev-parse", "HEAD"),
+            self.git(self.source, "rev-parse", "HEAD"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
