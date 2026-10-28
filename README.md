@@ -145,6 +145,12 @@ picks it up via file-signature detection (scaffolded projects record their type 
 `.copier-answers.project.yml`). Don't use `--remote URL` for this; that
 flag only sets `origin` on a freshly scaffolded, empty repo.
 
+Clone names must be a single directory name: absolute paths, separators, `.` and
+`..`, empty names, and control characters are refused before any files are
+created. Names such as `Legacy_App.v2` are supported without the scaffolding
+kebab-case restriction. The resolved destination must stay directly inside
+`projects/`; existing destinations, including dangling symlinks, are refused.
+
 ---
 
 ## Command reference

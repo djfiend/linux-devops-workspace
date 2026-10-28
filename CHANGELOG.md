@@ -9,6 +9,11 @@ summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
 ### Fixed
 
+- `devops-new --clone` validates explicit and inferred names as single directory
+  names and checks resolved destination containment before creating files.
+  Traversal, absolute paths, invalid names and existing destinations (including
+  dangling symlinks) are refused. Non-kebab repository names remain supported;
+  URL and SCP-style source parsing also handles `git@host:repo.git`.
 - `devops-new --initial-commit` refuses existing project directories before
   rendering or staging, including with `--force`, so unrelated files and an
   existing Git index cannot be swept into a scaffold commit. Use `--force`

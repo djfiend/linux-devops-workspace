@@ -313,8 +313,16 @@ devops-new --clone git@github.com:org/repo.git --name custom-name
   name parsed from the URL (`_name_from_clone_url()`), or the value of `--name`
   if given
 - Skips templating entirely: no template layers, no `--type`, no
-  `--initial-commit`, no `--remote`; any name is accepted (no kebab-case check)
-- Fails if `projects/<name>` already exists (no `--force` equivalent for clone)
+  `--initial-commit`, no `--remote`; no kebab-case restriction (for example,
+  `Legacy_App.v2` is supported)
+- Validates explicit and inferred names as single directory names: empty names,
+  `.` / `..`, `/` / `\`, absolute paths, and control characters are refused before
+  creating files. Standard URL and SCP-style Git sources are supported, including
+  `git@host:repo.git`; use `--name` if a source does not yield a valid name
+- Checks that the resolved destination is directly inside the resolved
+  `projects/` directory, preventing a destination symlink from redirecting the
+  clone outside it. Fails on existing destinations, including dangling symlinks
+  (no `--force` equivalent for clone)
 - `git_clone()` inherits the parent process's stdio instead of capturing it, so
   a private repo's SSH passphrase prompt or HTTPS credential-manager/browser
   login reaches the terminal instead of appearing to hang
