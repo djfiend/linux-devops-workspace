@@ -131,7 +131,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--initial-commit",
         action="store_true",
-        help="Stage all files and create the initial commit",
+        help="Stage all files and create the initial commit (new directories only)",
     )
     parser.add_argument(
         "--force",
@@ -240,7 +240,18 @@ def main() -> int:
     if not validate_name(args.name):
         return 1
 
-    if project_dir.exists() and not args.force:
+    exists = project_dir.exists()
+    if exists and args.initial_commit and not args.no_git:
+        error(
+            "--initial-commit requires a new project directory.\n"
+            f"  Existing directory: {project_dir}\n"
+            "  To preserve existing work and the Git index, nothing was changed.\n"
+            "  Use --force without --initial-commit to add missing files, then "
+            "review and commit explicit paths yourself."
+        )
+        return 1
+
+    if exists and not args.force:
         error(
             f"Project directory already exists: {project_dir}\n"
             "  Use --force to add missing files (existing files are never overwritten)."

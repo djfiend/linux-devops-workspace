@@ -5,6 +5,15 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
+## Unreleased
+
+### Fixed
+
+- `devops-new --initial-commit` refuses existing project directories before
+  rendering or staging, including with `--force`, so unrelated files and an
+  existing Git index cannot be swept into a scaffold commit. Use `--force`
+  without `--initial-commit`, review the changes, and commit explicit paths.
+
 ## v5.1.0 — 2026-10-27
 
 ### Added

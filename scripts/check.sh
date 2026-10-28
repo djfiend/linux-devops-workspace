@@ -382,6 +382,7 @@ integration() {
         echo "  devops-new --name Bad_Name: refused (kebab-case)"
 
         identity_checks "$ws" "$sandbox" || exit 1
+        DEVOPS_NEW="$BIN/devops-new" "$PYTHON" tests/test_new_project.py || exit 1
         update_checks "$ws" "$sandbox" || exit 1
 
         "$BIN/devops-list" --workspace "$ws" >"$sandbox/list.log" 2>&1 ||
