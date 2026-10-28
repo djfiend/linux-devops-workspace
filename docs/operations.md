@@ -354,6 +354,9 @@ Responsibility split (RACI-lite):
 | `devops-update`: "uncommitted changes" | Copier needs a clean tree | commit or stash, re-run |
 | `devops-update` stopped after one layer | by design without `--commit` | review, gate, commit, run again |
 | `<<<<<<<` markers after an update | a managed file was edited locally (drift) | resolve, then move that change into devops-templates |
+| `check.sh --offline` exits 2 at once | `DEVOPS_TEMPLATES_SRC` unset, or the clone lacks the pinned tag | point it at your devops-templates clone; `git fetch --tags` there while online |
+| `check.sh --offline`: uv "not found in the cache" | cold uv cache (new pin, new machine, cache pruned) | run the gate online once, then `--offline` again |
+| Scaffold gates re-download tools on every run | a `$(uv cache dir)` evaluated after the `HOME` switch (fixed in v5.1.0) | resolve real-`HOME` paths before switching; library `docs/linux/bash-assignment-prefix-expansion.md` |
 | `wt new`: ".worktrees/ is not git-ignored" | repo hasn't adopted the contract | apply the `contract` layer (it seeds `.gitignore`) |
 | `wt rm` refuses | dirty worktree or branch not merged into `wt.base` | commit/merge first — `wt` never forces |
 | `UNREACHABLE` in `wt status` | worktree created in another environment | `wt rm --unlock <branch>` from the host after merge; never prune |
