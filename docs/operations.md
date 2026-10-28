@@ -1,6 +1,6 @@
 # devops-workspace — Operations Guide
 
-**Applies to:** devops-workspace v5.0.1 (pins devops-templates `v1.1.1`)
+**Applies to:** devops-workspace v5.1.0 (pins devops-templates `v1.2.0`)
 **Audience:** the owner (Josh) and agents running day-to-day work with the toolkit
 **Related:** [README](../README.md) (install, command reference) ·
 [technical reference](devops-bootstrap-technical-reference.md) (module internals) ·
@@ -28,7 +28,7 @@ flowchart LR
         sc["scaffold.py<br/>all Copier calls"]
     end
     copier[["Copier >=9.4,<10<br/>(runtime dependency)"]]
-    tpl[("djfiend/devops-templates<br/>tag v1.1.1")]
+    tpl[("djfiend/devops-templates<br/>tag v1.2.0")]
     wsdir[("~/devops/dev<br/>projects/ docs/ experiments/ libraries/")]
     proj[("a project repo<br/>.copier-answers.*.yml<br/>.wtconfig")]
 
@@ -280,7 +280,8 @@ flowchart LR
 |---|---|---|
 | Local | `scripts/check.sh` | Needs uv and network to GitHub + PyPI; ~8 min (approximate, mmisadmin02) |
 | Local, specific Python | `PYTHON=python3.14 scripts/check.sh` | |
-| Offline / unreleased template | `DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates scripts/check.sh` | renders the clone's `HEAD`, uncommitted changes included |
+| Unreleased template | `DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates scripts/check.sh` | renders the clone's `HEAD`, uncommitted changes included |
+| Offline (contract C5.4) | `DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates scripts/check.sh --offline` | after one online run; `UV_OFFLINE=1`; renders the clone at the pinned tag (`DEVOPS_TEMPLATES_REF` overrides); the GitHub default-source check is a SKIP; scaffold gates get `--offline`; refused with `--strict` |
 | CI | `scripts/check.sh --strict` | bats, terraform, tflint installed; a SKIP becomes a failure; tree must stay clean |
 
 A local SKIP (missing bats/docker/terraform/tflint) is acceptable for handoff; the

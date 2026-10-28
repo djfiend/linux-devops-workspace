@@ -28,14 +28,24 @@
 #                            needs that is missing here (bats, docker, terraform, tflint) is a
 #                            SKIP; --strict (CI) makes it a failure
 #
-# Requirements: bash, git, python3 (>= 3.10), uv, and network access to GitHub and PyPI:
-# steps 10-11 render djfiend/devops-templates at the toolkit's pinned release
-# (TEMPLATES_REF in src/devops_workspace/workspace.py). Offline, or to test an unreleased
-# template, set DEVOPS_TEMPLATES_SRC to a local clone (its HEAD is used). Lint tools are
-# pinned below and run through uvx; the build backend (hatchling) comes from pyproject.toml.
+# Requirements: bash, git, python3 (>= 3.10), uv, and network access to GitHub and PyPI.
+# The network only fetches pinned, versioned inputs (contract C5.2): the lint tools pinned
+# below (run through uvx), the build backend and dependencies from pyproject.toml, and
+# djfiend/devops-templates at the toolkit's pinned release (TEMPLATES_REF in
+# src/devops_workspace/workspace.py), which steps 10-11 render. Every check runs on local
+# files. To test an unreleased template, set DEVOPS_TEMPLATES_SRC to a local clone (its
+# HEAD is used unless DEVOPS_TEMPLATES_REF says otherwise).
+#
+# Offline (contract C5.4): after one online run has filled the uv cache, --offline runs the
+# gate with no network. It sets UV_OFFLINE=1, needs DEVOPS_TEMPLATES_SRC (a local clone that
+# has the pinned tag; DEVOPS_TEMPLATES_REF defaults to that tag, so the result matches an
+# online run), skips the one check that needs GitHub (devops-new from the default source,
+# reported as SKIP) and passes --offline to every scaffold gate. Never with --strict.
 #
 # Usage: scripts/check.sh                       run the gate
 #        scripts/check.sh --strict              scaffold gates fail on a skipped tool (CI)
+#        DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates scripts/check.sh --offline
+#                                               no network (CI never runs offline)
 #        PYTHON=python3.10 scripts/check.sh     run it under a specific interpreter
 
 set -euo pipefail
@@ -47,14 +57,21 @@ PROJECT_TYPES=(python bash generic ansible docker terraform)
 
 PYTHON="${PYTHON:-python3}"
 STRICT=()
-case "${1:-}" in
-    --strict) STRICT=(--strict) ;;
-    "") ;;
-    *)
-        echo "usage: scripts/check.sh [--strict]" >&2
-        exit 2
-        ;;
-esac
+OFFLINE=()
+for arg in "$@"; do
+    case "$arg" in
+        --strict) STRICT=(--strict) ;;
+        --offline) OFFLINE=(--offline) ;;
+        *)
+            echo "usage: scripts/check.sh [--strict | --offline]" >&2
+            exit 2
+            ;;
+    esac
+done
+if ((${#STRICT[@]} && ${#OFFLINE[@]})); then
+    echo "check.sh: --offline cannot be combined with --strict (CI never runs offline; contract C5.4)" >&2
+    exit 2
+fi
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
@@ -216,6 +233,25 @@ templates_ref() { # the toolkit's pinned devops-templates release
     sed -n 's/^TEMPLATES_REF = "\(.*\)"$/\1/p' src/devops_workspace/workspace.py
 }
 
+offline_setup() { # --offline: no network, so the templates come from a local clone at the pin
+    local ref
+    ref="$(templates_ref)"
+    if [[ -z ${DEVOPS_TEMPLATES_SRC:-} || ! -d ${DEVOPS_TEMPLATES_SRC} ]]; then
+        printf '%scheck.sh --offline: set DEVOPS_TEMPLATES_SRC to a local devops-templates clone (contract C5.4)%s\n' \
+            "$RED" "$RESET" >&2
+        exit 2
+    fi
+    export DEVOPS_TEMPLATES_REF="${DEVOPS_TEMPLATES_REF:-$ref}"
+    if ! git -C "$DEVOPS_TEMPLATES_SRC" rev-parse -q --verify "${DEVOPS_TEMPLATES_REF}^{commit}" >/dev/null; then
+        printf '%scheck.sh --offline: %s has no %s; fetch its tags while online (git fetch --tags)%s\n' \
+            "$RED" "$DEVOPS_TEMPLATES_SRC" "$DEVOPS_TEMPLATES_REF" "$RESET" >&2
+        exit 2
+    fi
+    # uv and uvx use only their cache; a missing tool or dependency fails instead of downloading.
+    export UV_OFFLINE=1
+    echo "offline: templates from $DEVOPS_TEMPLATES_SRC @ $DEVOPS_TEMPLATES_REF, UV_OFFLINE=1"
+}
+
 update_checks() {
     # devops-update against a scaffold: refuses a dirty tree, is a no-op at the pinned ref,
     # and with --commit brings both layers to a newer template tag, one commit per layer.
@@ -297,7 +333,9 @@ integration() {
         # scaffold renders from one local clone of it, so the step makes one network clone
         # instead of a dozen. DEVOPS_TEMPLATES_SRC set by the caller (an unreleased template,
         # or offline) replaces both.
-        if [[ -z ${DEVOPS_TEMPLATES_SRC:-} ]]; then
+        if ((${#OFFLINE[@]})); then
+            echo "  SKIP  devops-new from the default source (GitHub @ $ref): --offline"
+        elif [[ -z ${DEVOPS_TEMPLATES_SRC:-} ]]; then
             retry 3 git clone -q --branch "$ref" https://github.com/djfiend/devops-templates.git \
                 "$sandbox/templates-pinned" || { echo "  could not clone devops-templates @ $ref" >&2; exit 1; }
             export DEVOPS_TEMPLATES_SRC="$sandbox/templates-pinned" DEVOPS_TEMPLATES_REF="$ref"
@@ -307,6 +345,8 @@ integration() {
             grep -q "^_commit: $ref$" "$ws/projects/gate-url/.copier-answers.project.yml" ||
                 { cat "$sandbox/new-url.log"; echo "  gate-url: not rendered from $ref" >&2; exit 1; }
             echo "  devops-new from the default source (GitHub @ $ref): ok"
+        else
+            echo "  note: devops-new from the default source not exercised (DEVOPS_TEMPLATES_SRC is set)"
         fi
         echo "  templates for the rest: $DEVOPS_TEMPLATES_SRC @ ${DEVOPS_TEMPLATES_REF:-HEAD}"
         for t in "${PROJECT_TYPES[@]}"; do
@@ -360,7 +400,12 @@ integration() {
 
 scaffold_gates() {
     # Every scaffold from integration: contract check, its own gate, clean tree afterwards.
-    local ws="$WORK/sandbox/devops/dev" t proj rc=0 out
+    local ws="$WORK/sandbox/devops/dev" t proj rc=0 out uv_cache uv_python
+    # Resolve uv's cache and managed-Python dirs under the REAL HOME, before the HOME switch
+    # below (an assignment prefix is visible to the expansions after it), so the scaffold
+    # gates reuse them instead of filling a throwaway cache (and --offline finds the tools).
+    uv_cache="$(uv cache dir)"
+    uv_python="$(uv python dir)"
     [[ -d $ws/projects/gate-python ]] || { echo "  integration did not create the scaffolds" >&2; return 1; }
     for t in "${PROJECT_TYPES[@]}"; do
         proj="$ws/projects/gate-$t"
@@ -371,8 +416,8 @@ scaffold_gates() {
             continue
         fi
         printf '%s · ' "$(tail -n 1 <<<"$out")"
-        if ! out="$(cd "$proj" && HOME="$WORK/sandbox" UV_CACHE_DIR="$(uv cache dir)" \
-            UV_PYTHON_INSTALL_DIR="$(uv python dir)" scripts/check.sh "${STRICT[@]}" 2>&1)"; then
+        if ! out="$(cd "$proj" && HOME="$WORK/sandbox" UV_CACHE_DIR="$uv_cache" \
+            UV_PYTHON_INSTALL_DIR="$uv_python" scripts/check.sh "${STRICT[@]}" "${OFFLINE[@]}" 2>&1)"; then
             printf 'gate FAILED\n%s\n' "$out"
             rc=1
             continue
@@ -392,7 +437,11 @@ require git
 require uv
 require "$PYTHON"
 
-printf '%scheck.sh%s — %s @ %s\n' "$BOLD" "$RESET" "$(basename "$REPO_ROOT")" "$(git rev-parse --short HEAD 2>/dev/null || echo '?')"
+printf '%scheck.sh%s — %s @ %s%s\n' "$BOLD" "$RESET" "$(basename "$REPO_ROOT")" \
+    "$(git rev-parse --short HEAD 2>/dev/null || echo '?')" "${STRICT[*]:+ (strict)}${OFFLINE[*]:+ (offline)}"
+if ((${#OFFLINE[@]})); then
+    offline_setup
+fi
 
 step "python >= 3.10"     python_floor
 step "ruff check"         ruff check --no-cache .
