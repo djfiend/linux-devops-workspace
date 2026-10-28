@@ -176,7 +176,7 @@ devops-new --name NAME --type TYPE [options]
 | `--no-git` | Skip all Git operations |
 | `--no-uv` | Python projects: skip `uv lock` and `uv sync` |
 | `--remote URL` | Set the Git remote `origin` (scaffolded projects only) |
-| `--initial-commit` | Stage everything and create the initial commit (`chore: scaffold <type> project from devops-templates <ref>`). Uses the identity `git commit` would (config at any level, or `GIT_AUTHOR_*`/`GIT_COMMITTER_*`); skipped with a warning if there is none |
+| `--initial-commit` | Stage everything and create the initial commit in a new directory only (`chore: scaffold <type> project from devops-templates <ref>`). Existing directories are refused before rendering, even with `--force`. Uses the identity `git commit` would (config at any level, or `GIT_AUTHOR_*`/`GIT_COMMITTER_*`); skipped with a warning if there is none |
 | `--force` | Allow an existing directory: add missing files only, never overwrite |
 | `--dry-run` | Preview without making changes (Copier's pretend mode) |
 

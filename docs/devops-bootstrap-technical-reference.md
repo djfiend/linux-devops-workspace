@@ -261,7 +261,10 @@ With `--clone URL`, none of this applies — see
    source defaults to its `HEAD`)
 2. Validates the project name: **kebab-case or it stops** (the template derives the
    Python package and image names from it)
-3. Checks the project directory doesn't already exist (unless `--force`)
+3. Checks the project directory doesn't already exist (unless `--force`).
+   `--initial-commit` always requires a new directory when Git operations are
+   enabled: an existing directory is refused before rendering, including with
+   `--force` and in a dry run. This preserves existing files and the Git index.
 4. Renders `project` (`project_type`, `repo_name`, `repo_description`), then
    `contract`, with Copier — existing files are never overwritten, no Copier tasks
    run; `--dry-run` is Copier's pretend mode
@@ -352,6 +355,9 @@ devops-new --name my-tool --type python --no-uv
 
 # Add missing files to an existing project (never overwrites)
 devops-new --name existing-project --type python --force
+
+# Review the resulting diff and stage explicit paths yourself before committing.
+# --force --initial-commit is refused when the directory already exists.
 
 # Render from a local templates clone (its HEAD), or another release
 devops-new --name demo --type bash --templates-src ~/devops/dev/projects/devops-templates
