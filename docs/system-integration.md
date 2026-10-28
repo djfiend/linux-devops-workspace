@@ -142,8 +142,8 @@ The coupling runs **both ways**:
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
 | linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself |
-| devops-templates | v1.1.1 | — | dogfoods its latest release (decision 2026-10-18); its update to v1.2.0 is pending and moves only `_commit` |
-| library | v1.1.1 | — | tracks the latest release (decision 2026-10-24); update to v1.2.0 pending (`_commit` only). Gate `python3 scripts/library-lint.py --changed`; `mainEditAllow` INDEX.md, GOVERNANCE.md, README.md, claude-outputs/ |
+| devops-templates | v1.2.0 | — | dogfoods its latest release (decision 2026-10-18) |
+| library | v1.2.0 | — | tracks the latest release (decision 2026-10-24). Gate `python3 scripts/library-lint.py --changed`; `mainEditAllow` INDEX.md, GOVERNANCE.md, README.md, claude-outputs/ |
 | new scaffolds | v1.2.0 | v1.2.0 | via `devops-new`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo.
