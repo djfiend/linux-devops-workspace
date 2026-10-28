@@ -31,7 +31,7 @@ Console scripts (`[project.scripts]` in `pyproject.toml`); each documents its us
 - integration: the *installed* `devops-init` → `devops-new` for every type from the pinned templates release (once from GitHub, then from one local clone), `--dry-run` / `--force` / bad-name / `--initial-commit` identity checks → `devops-update` (dirty tree refused, no-op at the pin, `--commit` to a newer local tag) → `devops-list` → `devops-test`, in a throwaway `HOME`
 - scaffold gates: each scaffold passes `wt doctor` and its own `scripts/check.sh`, and stays clean. Missing bats/docker/terraform/tflint is a SKIP locally; `--strict` fails it
 
-Run it under a specific interpreter with `PYTHON=python3.14 scripts/check.sh`. Lint tools run through `uvx` and the build backend comes from PyPI. The gate needs network access to GitHub and PyPI; to test an unreleased template (or work offline) set `DEVOPS_TEMPLATES_SRC` to a local devops-templates clone.
+Run it under a specific interpreter with `PYTHON=python3.14 scripts/check.sh`. Lint tools run through `uvx` and the build backend comes from PyPI. The gate uses the network (GitHub, PyPI) only to fetch pinned inputs (contract C5.2); to test an unreleased template set `DEVOPS_TEMPLATES_SRC` to a local devops-templates clone. With no network (contract C5.4): `DEVOPS_TEMPLATES_SRC=<clone> scripts/check.sh --offline` after one online run — `UV_OFFLINE=1`, the clone at the pinned tag, the GitHub default-source check reported as SKIP, `--offline` passed to every scaffold gate; never combined with `--strict`.
 
 `devops-test` on its own validates a *workspace* this toolkit created, not this repo's code.
 

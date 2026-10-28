@@ -5,6 +5,36 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
+## v5.1.0 — 2026-10-27
+
+### Added
+
+- `scripts/check.sh --offline` (multi-agent ready contract v1.1, C5.4): runs the gate
+  with no network once an online run has filled the uv cache. It sets
+  `UV_OFFLINE=1`, requires `DEVOPS_TEMPLATES_SRC` (a local devops-templates clone that
+  has the pinned tag; `DEVOPS_TEMPLATES_REF` defaults to that tag, so the scaffolds
+  match an online run), reports the GitHub default-source check as a SKIP, and passes
+  `--offline` to every scaffold gate. `--offline --strict` exits 2; CI never runs
+  offline. Online with `DEVOPS_TEMPLATES_SRC` set, the gate now says the
+  default-source check was not exercised instead of skipping it silently.
+
+### Changed
+
+- Pins devops-templates `v1.2.0` (`TEMPLATES_REF`): contract v1.1 (C5.2 allows the
+  network only for pinned inputs; new C5.4) and a seeded project gate with
+  `--offline`. Existing projects keep their seeded gate; `devops-update` moves only
+  `_commit` (copy the argument handling from the template by hand if you want it).
+- This repo's contract layer updated to `v1.2.0` (`_commit` only). Docs name the new
+  pin; `AGENTS.md` § Gate and the operations guide describe `--offline`.
+
+### Fixed
+
+- Gate step 11 (scaffold gates) resolved `uv cache dir` and `uv python dir` after
+  switching `HOME` to the sandbox, so every scaffold gate filled a throwaway uv cache
+  and re-downloaded its tools (and the ansible Python) on each run. Both are now
+  resolved under the real `HOME` first. Found because `--offline` could not see the
+  tools.
+
 ## v5.0.1 — 2026-10-23
 
 ### Changed

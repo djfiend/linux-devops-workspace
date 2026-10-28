@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-10-23 — devops-workspace v5.0.1, devops-templates v1.1.1
+**As of:** 2026-10-27 — devops-workspace v5.1.0, devops-templates v1.2.0
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -13,7 +13,7 @@ other only through **released tags**:
 | Repo | Visibility | Owns | Ships as |
 |---|---|---|---|
 | `djfiend/library` | private | The rules (`GOVERNANCE.md` § Multi-Agent Operation), project plans, decision log, audit trail | Markdown in git |
-| `djfiend/devops-templates` | public, MIT | **The standard** (multi-agent ready contract v1.0) and **what files a repo contains** (`contract` and `project` Copier templates) | git tags `vX.Y.Z` (PEP 440) |
+| `djfiend/devops-templates` | public, MIT | **The standard** (multi-agent ready contract v1.1) and **what files a repo contains** (`contract` and `project` Copier templates) | git tags `vX.Y.Z` (PEP 440) |
 | `djfiend/linux-devops-workspace` | private | **The tooling** that applies and checks the standard: `devops-*` commands and `wt` (incl. `wt doctor`) | Python package `devops-workspace`, git tags `vX.Y.Z` (SemVer), installed with `uv tool` |
 
 Rule of thumb: *what a repo contains* → devops-templates; *how you create, update,
@@ -42,7 +42,7 @@ flowchart TB
     subgraph tk["djfiend/linux-devops-workspace (private)"]
         cli["devops-new / devops-update<br/>(Copier Python API)"]
         wtt["wt + wt doctor"]
-        pin["TEMPLATES_REF = v1.1.1"]
+        pin["TEMPLATES_REF = v1.2.0"]
     end
 
     subgraph adopters["Adopting repos"]
@@ -115,15 +115,17 @@ flowchart LR
         t100["v1.0.0<br/>2026-10-15<br/>contract"]
         t110["v1.1.0<br/>2026-10-17<br/>+ project"]
         t111["v1.1.1<br/>2026-10-23<br/>wording fix"]
-        t100 --> t110 --> t111
+        t120["v1.2.0<br/>2026-10-27<br/>contract v1.1, --offline"]
+        t100 --> t110 --> t111 --> t120
     end
     subgraph tkrel["devops-workspace releases"]
         k401["v4.0.1<br/>wt + doctor"]
         k500["v5.0.0<br/>2026-10-17<br/>Copier scaffolding"]
         k501["v5.0.1<br/>2026-10-23<br/>pin v1.1.1"]
-        k401 --> k500 --> k501
+        k510["v5.1.0<br/>2026-10-27<br/>pin v1.2.0, --offline"]
+        k401 --> k500 --> k501 --> k510
     end
-    k501 -- "TEMPLATES_REF pins" --> t111
+    k510 -- "TEMPLATES_REF pins" --> t120
     t110 -- "README: wt doctor needs<br/>devops-workspace ≥ v4.0.1" --> k401
 ```
 
@@ -135,14 +137,14 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Current version matrix (verified 2026-10-23)
+### Current version matrix (verified 2026-10-27)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
-| linux-devops-workspace | v1.1.1 | — (predates the project template) | the toolkit itself |
-| devops-templates | v1.1.0 | — | dogfoods its latest release (decision 2026-10-18); its update to v1.1.1 is pending and moves only `_commit` |
-| library | v1.0.0 | — | gate `python3 scripts/library-lint.py --changed`; `mainEditAllow` INDEX.md, GOVERNANCE.md, README.md, claude-outputs/ |
-| new scaffolds | v1.1.1 | v1.1.1 | via `devops-new` |
+| linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself |
+| devops-templates | v1.1.1 | — | dogfoods its latest release (decision 2026-10-18); its update to v1.2.0 is pending and moves only `_commit` |
+| library | v1.1.1 | — | tracks the latest release (decision 2026-10-24); update to v1.2.0 pending (`_commit` only). Gate `python3 scripts/library-lint.py --changed`; `mainEditAllow` INDEX.md, GOVERNANCE.md, README.md, claude-outputs/ |
+| new scaffolds | v1.2.0 | v1.2.0 | via `devops-new`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo.
 

@@ -41,7 +41,7 @@ library fit together: [docs/system-integration.md](docs/system-integration.md).
 ### Install a release
 
 ```bash
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.0.1
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.0
 ```
 
 Once per machine, put `~/.local/bin` on `PATH` if it isn't already, then open a new
@@ -55,7 +55,7 @@ uv tool update-shell
 wt --version
 ```
 
-Expected: `wt (devops-workspace 5.0.1)`.
+Expected: `wt (devops-workspace 5.1.0)`.
 
 uv builds the package in its own isolated environment; nothing is installed into
 your system Python. Its one runtime dependency, [Copier](https://copier.readthedocs.io/)
@@ -172,7 +172,7 @@ devops-new --name NAME --type TYPE [options]
 | `--description TEXT` | One sentence: what the project is (README, `AGENTS.md`, `pyproject.toml`) |
 | `--clone URL` | Clone an existing repo into `projects/<name>` instead of scaffolding |
 | `--templates-src URL\|PATH` | devops-templates source; default `$DEVOPS_TEMPLATES_SRC`, else GitHub |
-| `--templates-ref REF` | Templates tag or ref; default `$DEVOPS_TEMPLATES_REF`, else this release's pin (`v1.1.1`); `HEAD` for a local source |
+| `--templates-ref REF` | Templates tag or ref; default `$DEVOPS_TEMPLATES_REF`, else this release's pin (`v1.2.0`); `HEAD` for a local source |
 | `--no-git` | Skip all Git operations |
 | `--no-uv` | Python projects: skip `uv lock` and `uv sync` |
 | `--remote URL` | Set the Git remote `origin` (scaffolded projects only) |
@@ -273,8 +273,8 @@ with Copier: the `project` template, then the `contract` layer (the
 layer records its answers in `.copier-answers.<template>.yml` — commit them; that
 is what `devops-update` reads.
 
-Each toolkit release pins one templates release (`TEMPLATES_REF`, `v1.1.1` in
-v5.0.1), and the toolkit's gate scaffolds every type from exactly that one.
+Each toolkit release pins one templates release (`TEMPLATES_REF`, `v1.2.0` in
+v5.1.0), and the toolkit's gate scaffolds every type from exactly that one.
 Override it per run (`--templates-src`, `--templates-ref`) or per shell:
 
 ```bash
@@ -327,8 +327,16 @@ scripts/check.sh --strict                 # a scaffold check skipped for a missi
 PYTHON=python3.14 scripts/check.sh        # same, under another interpreter
 ```
 
-It needs `uv` and network access to GitHub and PyPI (or `DEVOPS_TEMPLATES_SRC` set to
-a local templates clone). It builds the wheel, installs it into a temp tool
+With no network, after one online run has filled the uv cache (contract C5.4):
+
+```bash
+DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates scripts/check.sh --offline
+```
+
+Online, it needs `uv` and network access to GitHub and PyPI, used only to fetch
+pinned inputs (contract C5.2). `--offline` sets `UV_OFFLINE=1`, renders the
+templates from the `DEVOPS_TEMPLATES_SRC` clone at the pinned tag, reports the
+GitHub default-source check as a SKIP, and can't be combined with `--strict`. It builds the wheel, installs it into a temp tool
 directory, and runs the installed commands against a throwaway workspace in a temp
 `HOME`, so your real `~/devops` is never touched: every project type is scaffolded,
 checked with `wt doctor`, and must pass its own gate. Locally, scaffold checks whose
