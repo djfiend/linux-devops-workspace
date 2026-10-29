@@ -60,16 +60,20 @@ foreign_refs() {
 wtconfig() { [[ -f $1/.wtconfig ]] && git config -f "$1/.wtconfig" --get "$2" 2>/dev/null || true; }
 
 # Integration branch of the repo at $1 (contract C2.1): wt.base from .wtconfig; else origin's default
-# branch if known; else main. Falls back to whatever the main checkout is on if that branch does not
-# exist locally.
+# branch if known; else main. Only unconfigured repos retain the legacy fallback to the main
+# checkout's current branch when the inferred default is absent. Never substitute for wt.base.
 base_branch() {
   local repo=$1 base
   base=$(wtconfig "$repo" wt.base)
+  if [[ -n $base ]]; then printf '%s\n' "$base"; return 0; fi
   [[ -n $base ]] || base=$(gitq -C "$repo" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)
   [[ -n $base ]] || base=main
-  gitq -C "$repo" rev-parse --verify -q "$base" >/dev/null 2>&1 || base=$(gitq -C "$repo" branch --show-current)
-  echo "$base"
+  local_branch_exists "$repo" "$base" || base=$(gitq -C "$repo" branch --show-current)
+  printf '%s\n' "$base"
 }
+
+# A tag, remote-tracking ref or commit expression cannot stand in for a local integration branch.
+local_branch_exists() { gitq -C "$1" show-ref --verify --quiet "refs/heads/$2"; }
 
 # is_merged <repo> <base> <branch>: true when the branch's tip is already inside <base> *through a
 # merge commit* — an ancestor of <base> that is not on <base>'s first-parent line. A branch parked at
@@ -78,8 +82,8 @@ base_branch() {
 is_merged() {
   local repo=$1 base=$2 br=$3 tip fp
   tip=$(gitq -C "$repo" rev-parse --verify -q "refs/heads/$br") || return 1
-  gitq -C "$repo" merge-base --is-ancestor "$tip" "$base" || return 1
-  fp=$(gitq -C "$repo" rev-list --first-parent "$base")
+  gitq -C "$repo" merge-base --is-ancestor "$tip" "refs/heads/$base" || return 1
+  fp=$(gitq -C "$repo" rev-list --first-parent "refs/heads/$base")
   [[ $'\n'"$fp"$'\n' != *$'\n'"$tip"$'\n'* ]]
 }
 
@@ -91,7 +95,7 @@ drop_branch() {
   tip=$(gitq -C "$root" rev-parse --verify -q "refs/heads/$br") || die "no such branch: $br"
   # Checked against <base> explicitly: plain `git branch -d` compares with the HEAD of the main
   # checkout, which is the wrong yardstick if that checkout is sitting on some other branch.
-  if ! gitq -C "$root" merge-base --is-ancestor "$tip" "$base"; then
+  if ! gitq -C "$root" merge-base --is-ancestor "$tip" "refs/heads/$base"; then
     echo "wt: branch '$br' kept — it is not merged into '$base' (merge it, or ask the owner)" >&2
     return 1
   fi
@@ -155,11 +159,11 @@ cmd_new() {
   slug=${name//\//-}
   path="$root/.worktrees/$slug"
   [[ ! -e $path ]] || die "already exists: $path"
-  gitq -C "$root" rev-parse --verify -q "$base" >/dev/null || die "base branch '$base' not found"
+  local_branch_exists "$root" "$base" || die "base branch '$base' does not exist locally"
   gitq -C "$root" check-ignore -q ".worktrees/$slug/" \
     || die ".worktrees/ is not git-ignored in $root — add it to .gitignore first"
 
-  git -C "$root" worktree add -b "$name" "$path" "$base" >&2
+  git -C "$root" worktree add -b "$name" "$path" "refs/heads/$base" >&2
   echo "wt: created $name from $base" >&2
   echo "wt: this worktree's path is absolute — it belongs to THIS environment" >&2
   echo "wt: cd \"$path\" and start your session there" >&2
@@ -199,6 +203,7 @@ cmd_rm() {
   local root path branch base admin registered reason="" was_locked=0
   root=$(main_root)
   base=$(base_branch "$root")
+  local_branch_exists "$root" "$base" || die "base branch '$base' does not exist locally"
   path="$root/.worktrees/${name//\//-}"
   if [[ -d $path ]]; then
     admin=$(admin_dir "$root" "$path")
@@ -221,7 +226,7 @@ cmd_rm() {
       tip=$(cat "$admin/HEAD")   # detached: its commit must already be on the base branch
       what="its detached HEAD (${tip:0:7})"
     fi
-    gitq -C "$root" merge-base --is-ancestor "$tip" "$base" \
+    gitq -C "$root" merge-base --is-ancestor "$tip" "refs/heads/$base" \
       || die "worktree not removed: $what is not merged into '$base' — merge it first, or ask the owner (wt never forces)"
     # 2. Locked? A lock means some session claimed it; removing it is a deliberate, owner-approved step.
     if [[ -f $admin/locked ]]; then
@@ -269,6 +274,11 @@ report_repo() {
   local base branch dirty flag=""
   base=$(base_branch "$repo")
   branch=$(gitq -C "$repo" branch --show-current)
+  if ! local_branch_exists "$repo" "$base"; then
+    printf '%s  [%s]  !! base branch '\''%s'\'' does not exist locally; check wt.base\n' "$repo" "$branch" "$base"
+    ISSUES=$((ISSUES + 1))
+    return 0 # keep multi-repo scans running, without inventing ancestry or cleanup hints
+  fi
   dirty=$(gitq -C "$repo" status --porcelain | wc -l)
   [[ $branch == "$base" ]] || flag+="  !! main checkout is on '$branch', not '$base'"
   (( dirty == 0 )) || flag+="  !! $dirty uncommitted change(s) in main checkout"
@@ -290,7 +300,7 @@ report_repo() {
             # Ref-based facts come from the main repo, so they work even when the worktree's
             # directory is out of reach. A detached worktree is measured at its own HEAD commit.
             rev=${wbranch:-$whead}
-            ahead=$(gitq -C "$repo" rev-list --count "$base..$rev" 2>/dev/null || echo "?")
+            ahead=$(gitq -C "$repo" rev-list --count "refs/heads/$base..$rev" 2>/dev/null || echo "?")
             ct=$(gitq -C "$repo" log -1 --format=%ct "$rev" 2>/dev/null || echo "$now")
             age=$(( (now - ct) / 86400 )); mark=""; bad=0; why=""
             # Reachability: the directory must exist and be readable/searchable here, and git must
@@ -350,7 +360,7 @@ report_repo() {
   while IFS= read -r b; do
     [[ $b != "$base" ]] || continue
     ! grep -qxF "$b" <<<"$checked" || continue
-    ahead=$(gitq -C "$repo" rev-list --count "$base..$b" 2>/dev/null || echo 0)
+    ahead=$(gitq -C "$repo" rev-list --count "refs/heads/$base..$b" 2>/dev/null || echo 0)
     if (( ahead > 0 )); then
       printf '    parked   %-34s %-38s +%s vs %s  (no worktree)\n' "-" "$b" "$ahead" "$base"
       ISSUES=$((ISSUES + 1))
@@ -499,7 +509,7 @@ cmd_doctor() {
     d_fail C5.1 "no gate declared (wt.gate in .wtconfig)"
   fi
   base=$(base_branch "$repo")
-  if gitq -C "$repo" rev-parse --verify -q "refs/heads/$base" >/dev/null; then
+  if local_branch_exists "$repo" "$base"; then
     d_ok C2.1 "base branch '$base' exists"
   else
     d_fail C2.1 "base branch '$base' does not exist locally"
@@ -510,11 +520,15 @@ cmd_doctor() {
 
   # C2.3 — --no-ff merges. A fast-forward leaves no trace, so this can only be a hint.
   local direct
-  direct=$(gitq -C "$repo" rev-list --count --first-parent --no-merges --since=30.days "$base" 2>/dev/null || echo 0)
-  if (( direct > 0 )); then
-    d_info C2.3 "$direct non-merge commit(s) on '$base' in 30 days — fine for direct edits; a fast-forwarded topic branch looks the same"
+  if ! local_branch_exists "$repo" "$base"; then
+    d_info C2.3 "merge history not checked: no local base branch '$base'"
   else
-    d_ok C2.3 "no non-merge commits on '$base' in 30 days"
+    direct=$(gitq -C "$repo" rev-list --count --first-parent --no-merges --since=30.days "refs/heads/$base" 2>/dev/null || echo 0)
+    if (( direct > 0 )); then
+      d_info C2.3 "$direct non-merge commit(s) on '$base' in 30 days — fine for direct edits; a fast-forwarded topic branch looks the same"
+    else
+      d_ok C2.3 "no non-merge commits on '$base' in 30 days"
+    fi
   fi
 
   # C3.1 / C8.3 — ignore rules.

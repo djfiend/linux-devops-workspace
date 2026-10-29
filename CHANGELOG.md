@@ -9,6 +9,12 @@ summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
 ### Fixed
 
+- `wt` no longer substitutes the current checkout branch for a missing explicit
+  `wt.base`. Doctor and strict status fail, creation/removal refuse before
+  mutations, and multi-repository scans continue with a configuration finding.
+  Base operations use the exact local branch ref, preventing tags from being
+  accepted as the base or overriding a same-named branch. Unconfigured defaults
+  and explicit `wt new --base` overrides remain supported.
 - `devops-new --clone` validates explicit and inferred names as single directory
   names and checks resolved destination containment before creating files.
   Traversal, absolute paths, invalid names and existing destinations (including

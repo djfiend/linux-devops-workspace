@@ -669,6 +669,7 @@ export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 | `[WARN] git identity not configured` | test_workspace warning | Configure git identity (non-fatal) |
 | `[WARN] Git identity not configured — skipping the initial commit` | `--initial-commit` with no resolvable identity | Configure git identity (config or `GIT_AUTHOR_*`/`GIT_COMMITTER_*`), then commit by hand |
 | `wt rm` refuses: `worktree is locked ("Cowork session …")` | A session claimed the worktree | If that session is finished: `wt rm --unlock <type>/<description>` |
+| `base branch '<name>' does not exist locally` | Explicit `wt.base` names a missing local branch; tags or commit expressions do not satisfy it | Confirm the intended integration branch with the owner, then restore that local branch or correct the managed configuration through Copier. `doctor` and strict status fail; `new` / `rm` do not mutate state. `wt new --base <existing-local-branch>` is an explicit override for creation only |
 | `wt status` shows `UNREACHABLE(missing …) found here at .worktrees/<slug>` | Worktree registered under another environment's path (e.g. a Cowork VM mount) | Never `git worktree prune`; once its session is finished, `wt rm --unlock …` re-links and removes it |
 | `[FAIL] Tool: uv` | uv not installed | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | `uv lock failed` / `uv sync failed` | uv not in PATH for this shell, or no network to PyPI | `source ~/.local/bin/env`; then `uv lock && uv sync` in the project |

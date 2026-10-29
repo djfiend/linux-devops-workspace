@@ -387,5 +387,79 @@ rm -rf "$SP/.worktrees/add-sp"
 run wt "$SP" status;                 rc_is "unreachable worktree in spaced path: no abort" 0; has "...reported" "UNREACHABLE(missing"
 
 # ---------------------------------------------------------------------------------------------
+section "declared base must exist: no current-branch substitution"
+for checkout in main topic; do
+  R=$T/r-missing-base-$checkout; mkcompliant "$R"
+  wt "$R" new add/saved >/dev/null 2>&1
+  commit_in "$R/.worktrees/add-saved" saved; merge_noff "$R" add/saved
+  git -C "$R" worktree lock --reason "keep this fixture" "$R/.worktrees/add-saved"
+  git -C "$R" branch park/saved
+  git -C "$R" config -f "$R/.wtconfig" wt.base nonexistent-base
+  git -C "$R" add .wtconfig; git -C "$R" commit -qm "missing base fixture"
+  [[ $checkout == main ]] || git -C "$R" switch -q -c topic
+  refs_before=$(git -C "$R" for-each-ref --format='%(refname) %(objectname)')
+  trees_before=$(git -C "$R" worktree list --porcelain)
+  index_before=$(git -C "$R" hash-object .git/index)
+
+  run wt "$R" doctor
+  rc_is "$checkout: doctor rejects the missing declared base" 1
+  has "...names the missing branch" "base branch 'nonexistent-base' does not exist locally"
+  hasnt "...does not validate the current branch as base" "base branch '$checkout' exists"
+  has "...doctor still prints its summary" "wt doctor:"
+  run wt "$R" status
+  rc_is "$checkout: plain status reports configuration issues without aborting" 0
+  has "...reports missing base" "base branch 'nonexistent-base' does not exist locally"
+  hasnt "...no misleading cleanup hint" "MERGED ->"
+  run wt "$R" status --strict; rc_is "$checkout: strict status fails" 1
+  run wt "$R" new add/unexpected; rc_is "$checkout: new refuses missing base" 1
+  has "...new explains refusal" "base branch 'nonexistent-base' does not exist locally"
+  run wt "$R" rm --unlock add/saved; rc_is "$checkout: rm refuses before unlock/removal" 1
+  has "...rm explains refusal" "base branch 'nonexistent-base' does not exist locally"
+  check "...worktree still exists" [ -d "$R/.worktrees/add-saved" ]
+  check "...worktree lock still exists" [ -f "$R/.git/worktrees/add-saved/locked" ]
+  run wt "$R" rm park/saved; rc_is "$checkout: branch-only rm refuses missing base" 1
+  check "$checkout: refs unchanged by refusals" [ "$(git -C "$R" for-each-ref --format='%(refname) %(objectname)')" = "$refs_before" ]
+  check "$checkout: worktree registrations unchanged" [ "$(git -C "$R" worktree list --porcelain)" = "$trees_before" ]
+  check "$checkout: index unchanged" [ "$(git -C "$R" hash-object .git/index)" = "$index_before" ]
+
+  run wt "$R" new add/override --base main
+  rc_is "$checkout: an explicit existing --base override still works" 0
+  check "...override starts from main" [ "$(git -C "$R" rev-parse add/override)" = "$(git -C "$R" rev-parse main)" ]
+done
+
+R=$T/r-tag-base; mkcompliant "$R"; git -C "$R" tag release-base
+git -C "$R" config -f "$R/.wtconfig" wt.base release-base
+run wt "$R" doctor; rc_is "a same-named tag does not satisfy wt.base" 1
+run wt "$R" new add/tag-base; rc_is "new refuses a tag-only declared base" 1
+run wt "$R" new add/tag-override --base release-base; rc_is "--base requires a local branch, not a tag" 1
+run wt "$R" status --strict; rc_is "tag-only base fails strict status" 1
+
+R=$T/r-shadowed-base; mkcompliant "$R"
+wt "$R" new add/unmerged >/dev/null 2>&1; commit_in "$R/.worktrees/add-unmerged" unmerged
+git -C "$R" tag main add/unmerged
+run wt "$R" new add/from-branch --base main; rc_is "base branch can coexist with a same-named tag" 0
+check "new uses the branch tip, not the tag" [ "$(git -C "$R" rev-parse refs/heads/add/from-branch)" = "$(git -C "$R" rev-parse refs/heads/main)" ]
+run wt "$R" status
+check "status measures against the branch, not its shadowing tag" bash -c "grep 'add/unmerged' <<<\"\$0\" | grep -q '+1 vs main'" "$OUT"
+run wt "$R" rm add/unmerged; rc_is "rm refuses work only contained in a same-named tag" 1
+check "...unmerged worktree still exists" [ -d "$R/.worktrees/add-unmerged" ]
+check "...unmerged branch still exists" git -C "$R" show-ref --verify --quiet refs/heads/add/unmerged
+
+S=$T/scan-base; mkrepo "$S/a-broken"; mkrepo "$S/b-healthy"
+printf '[wt]\nbase = missing\n' > "$S/a-broken/.wtconfig"
+run wt "$T" status "$S"
+has "scan reports invalid base" "base branch 'missing' does not exist locally"
+has "scan continues to healthy repo" "$S/b-healthy"
+run wt "$T" status --strict "$S"; rc_is "invalid base fails strict scan" 1
+
+R=$T/r-default-base; mkrepo "$R"
+git -C "$R" branch trunk; git -C "$R" switch -q trunk; commit_in "$R" trunk
+git -C "$R" switch -q main
+git -C "$R" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+run wt "$R" new add/default; rc_is "unconfigured base still uses origin/HEAD" 0
+check "...origin default resolves to local trunk" [ "$(git -C "$R" rev-parse add/default)" = "$(git -C "$R" rev-parse trunk)" ]
+R=$T/r-legacy-base; mkrepo "$R"; git -C "$R" branch -m main legacy
+run wt "$R" new add/legacy; rc_is "unconfigured repo without main retains current-branch fallback" 0
+
 printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
 (( FAIL == 0 ))

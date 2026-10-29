@@ -251,6 +251,16 @@ environment's path (a Cowork VM mount, say) is re-linked with `git worktree repa
 before removal. Rules: the [multi-agent ready contract](https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md)
 (djfiend/devops-templates); a repo adopts its files with the `contract` Copier template.
 
+An explicit `wt.base` must name an existing **local branch**. If it is missing,
+`doctor` fails, `status` reports the configuration issue (`--strict` fails), and
+`new` / `rm` refuse before creating, unlocking or removing anything. Tags and
+commit expressions do not count as local branches; a same-named tag cannot
+override the base branch's tip. `wt new --base <existing-local-branch>` remains
+an explicit override. Unconfigured repositories retain the defaults:
+`origin/HEAD`, then `main`, with the current branch as the legacy fallback if
+the inferred local branch is absent. Multi-repository status scans continue
+past invalid configurations and report the other repositories.
+
 ---
 
 ## Project types
