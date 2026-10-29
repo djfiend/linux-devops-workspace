@@ -337,11 +337,16 @@ def main() -> int:
 
     if args.initial_commit and not args.no_git and git_available():
         header("Initial commit")
-        git_initial_commit(
+        if not git_initial_commit(
             project_dir,
             message=f"chore: scaffold {args.type} project from devops-templates {ref}",
             dry_run=args.dry_run,
-        )
+        ):
+            error(
+                f"Initial commit failed. Project files and Git state were left at: {project_dir}\n"
+                "  Inspect the failure and Git status, then retry the commit by hand."
+            )
+            return 1
 
     header("Done")
     info(f"  Project ready: {project_dir}")

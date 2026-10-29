@@ -286,11 +286,15 @@ def git_clone(remote_url: str, dest_path: Path, dry_run: bool = False) -> bool:
 
 def git_initial_commit(
     project_path: Path, message: str = "Initial commit", dry_run: bool = False
-) -> None:
-    """Commit everything in a freshly created repo (nothing else can be in it)."""
+) -> bool:
+    """Commit a fresh repo; False on failure, True on success or intentional skip.
+
+    Dry runs and missing identity are non-fatal skips. On staging/commit failure,
+    preserve the files and index so the caller can report failure without cleanup.
+    """
     if dry_run:
         ok(f"  DryRun:  git add -A && git commit -m '{message}'")
-        return
+        return True
 
     if not git_identity_configured(cwd=project_path):
         warn(
@@ -300,15 +304,19 @@ def git_initial_commit(
             "(or set GIT_AUTHOR_NAME/EMAIL and GIT_COMMITTER_NAME/EMAIL), "
             "then commit by hand."
         )
-        return
+        return True
 
-    git_run(["add", "-A"], cwd=project_path)
+    rc, _, stderr = git_run(["add", "-A"], cwd=project_path)
+    if rc != 0:
+        error(f"git add failed: {stderr}")
+        return False
     rc, _, stderr = git_run(["commit", "-m", message], cwd=project_path)
 
     if rc != 0:
         error(f"git commit failed: {stderr}")
-    else:
-        ok("  Git:     created initial commit")
+        return False
+    ok("  Git:     created initial commit")
+    return True
 
 
 # ---------------------------------------------------------------------------

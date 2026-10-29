@@ -271,6 +271,15 @@ With `--clone URL`, none of this applies — see
 5. Runs `git init --initial-branch=main`, optionally sets the remote
 6. **Python projects only:** `uv lock` then `uv sync` (skipped with `--no-uv`)
 7. Optionally creates the initial commit: `chore: scaffold <type> project from devops-templates <ref>`
+   Staging or commit failures (including a rejecting hook) stop the command with
+   exit code 1, without the `Done` / `Project ready` message. A staging failure
+   prevents the commit attempt. Files and Git state, including the index, remain
+   available for inspection. For example, after a hook rejects the commit, inspect
+   `git status` and `git diff --cached` in the reported project directory, resolve
+   the hook's reported issue, and retry `git commit` by hand. Re-running scaffolding
+   with `--initial-commit` is refused because the project directory now exists.
+   Missing Git identity still warns and skips the commit with exit code 0;
+   `--dry-run` previews the operation and `--no-git` ignores `--initial-commit`.
 
 Each layer writes its answers file (`.copier-answers.project.yml`,
 `.copier-answers.contract.yml`); they are what `devops-update` reads, so commit them.
@@ -665,7 +674,7 @@ export DEVOPS_WORKSPACE=/mnt/external/devops/dev
 | `devops-update`: `uncommitted changes` | Copier only updates a clean tree | Commit or stash, then re-run |
 | `<<<<<<<` markers after `devops-update` | Your edit and the template's change overlap in a managed file | Resolve, run the gate, commit |
 | `Project directory already exists` | Folder exists from previous run | Use `--force` to add missing files (never overwrites) |
-| `git commit failed` | git identity not configured | `git config --global user.name/email` |
+| `git add failed` / `git commit failed` (exit 1) | Git staging or commit error, such as an index lock or rejecting hook | Inspect Git's error, `git status` and `git diff --cached` in the preserved project; resolve the cause and stage/commit by hand |
 | `[WARN] git identity not configured` | test_workspace warning | Configure git identity (non-fatal) |
 | `[WARN] Git identity not configured — skipping the initial commit` | `--initial-commit` with no resolvable identity | Configure git identity (config or `GIT_AUTHOR_*`/`GIT_COMMITTER_*`), then commit by hand |
 | `wt rm` refuses: `worktree is locked ("Cowork session …")` | A session claimed the worktree | If that session is finished: `wt rm --unlock <type>/<description>` |
