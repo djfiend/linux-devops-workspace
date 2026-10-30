@@ -3,7 +3,7 @@
 **Version:** 5.0 (Copier templates)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.10+, Git, Bash, uv, Linux  
-**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.0` (README § Install; upgrading from v4: `docs/migrating-to-v5.md`; from v3: `docs/migrating-to-v4.md` first)
+**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.1` (README § Install; upgrading from v4: `docs/migrating-to-v5.md`; from v3: `docs/migrating-to-v4.md` first)
 
 ---
 
@@ -171,7 +171,7 @@ uv_available()    # → bool: is uv in PATH?
 VALID_TYPES        # ("python", "bash", "generic", "ansible", "docker", "terraform") —
                    #  the project_type choices of devops-templates' `project` template
 TEMPLATES_URL      # https://github.com/djfiend/devops-templates.git
-TEMPLATES_REF      # "v1.2.0" — the templates release this toolkit release pins
+TEMPLATES_REF      # "v1.2.1" — the templates release this toolkit release pins
                    #  (the gate scaffolds every type from exactly this one)
 TEMPLATE_LAYERS    # ("project", "contract") — apply and update order
 KEBAB_RE           # valid project names
@@ -267,7 +267,11 @@ With `--clone URL`, none of this applies — see
    `--force` and in a dry run. This preserves existing files and the Git index.
 4. Renders `project` (`project_type`, `repo_name`, `repo_description`), then
    `contract`, with Copier — existing files are never overwritten, no Copier tasks
-   run; `--dry-run` is Copier's pretend mode
+   run; `--dry-run` is Copier's pretend mode. The pinned template rejects hard
+   Python keywords before rendering: `--type python --name class` exits 1 rather
+   than generating invalid imports. Use `class-app` (import name `class_app`)
+   instead. Soft keywords (`match`, `case`, `type`) and keyword names for other
+   project types remain valid. Existing invalid Python projects need manual repair.
 5. Runs `git init --initial-branch=main`, optionally sets the remote
 6. **Python projects only:** `uv lock` then `uv sync` (skipped with `--no-uv`)
 7. Optionally creates the initial commit: `chore: scaffold <type> project from devops-templates <ref>`
@@ -378,7 +382,7 @@ devops-new --name existing-project --type python --force
 
 # Render from a local templates clone (its HEAD), or another release
 devops-new --name demo --type bash --templates-src ~/devops/dev/projects/devops-templates
-devops-new --name demo --type bash --templates-ref v1.2.0
+devops-new --name demo --type bash --templates-ref v1.2.1
 
 # Preview without making changes
 devops-new --name my-tool --type terraform --dry-run
@@ -407,7 +411,7 @@ seeded files — README, `AGENTS.md`, the gate, CI, example code — are never t
 ```bash
 devops-update                    # in the project
 devops-update ~/devops/dev/projects/my-tool --commit
-devops-update --dry-run --vcs-ref v1.2.0
+devops-update --dry-run --vcs-ref v1.2.1
 ```
 
 ---
@@ -559,7 +563,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
 # Install the toolkit (private repo: SSH key on GitHub, or HTTPS + gh auth setup-git)
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.0
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.1
 uv tool update-shell              # once, if ~/.local/bin is not on PATH
 
 devops-init
@@ -730,6 +734,12 @@ For the full template (gate, CI, agent files), scaffold a fresh project with
 `copier copy` (devops-templates README).
 
 ---
+
+Workspace model v5.1.1 — pins devops-templates v1.2.1; includes the five audited
+safety fixes for initial-commit scope and failure reporting, clone destination
+containment, explicit `wt.base` validation and Python keyword project names.
+Existing contract answers remain at v1.2.0 because rendered contract files did
+not change in v1.2.1. Release notes: `CHANGELOG.md`.
 
 Workspace model v5.1.0 — pins devops-templates v1.2.0 (contract v1.1: C5.2 allows
 the network for pinned inputs only; new C5.4 offline mode), whose seeded gate has

@@ -25,17 +25,17 @@ New flags on `devops-new`: `--description`, `--templates-src`, `--templates-ref`
 Do these one at a time and check each result before moving on. Every code block
 holds exactly one command.
 
-### 1. Install v5 (current: v5.1.0)
+### 1. Install v5 (current: v5.1.1)
 
 ```bash
-uv tool install --reinstall git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.0
+uv tool install --reinstall git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.1
 ```
 
 ```bash
 wt --version
 ```
 
-Expected: `wt (devops-workspace 5.1.0)`. `--reinstall` makes uv resolve the new
+Expected: `wt (devops-workspace 5.1.1)`. `--reinstall` makes uv resolve the new
 dependency (Copier) instead of reusing the v4 environment.
 
 ### 2. Validate the workspace
@@ -49,7 +49,7 @@ devops-test
 ```
 
 Expected: `PASSED`, with a **Scaffolding** section (`Copier 9.x`, `Templates: …
-@ v1.2.0  reachable`) and one warning, `Unused: ~/devops/dev/templates`.
+@ v1.2.1  reachable`) and one warning, `Unused: ~/devops/dev/templates`.
 
 ### 3. Remove the unused v4 templates
 
@@ -90,11 +90,11 @@ time, with a clean tree, and review every change (devops-templates README § App
 it to a repo):
 
 ```bash
-copier copy --vcs-ref v1.2.0 -d template=project -d project_type=<type> https://github.com/djfiend/devops-templates.git .
+copier copy --vcs-ref v1.2.1 -d template=project -d project_type=<type> https://github.com/djfiend/devops-templates.git .
 ```
 
 ```bash
-copier copy --vcs-ref v1.2.0 -d template=contract https://github.com/djfiend/devops-templates.git .
+copier copy --vcs-ref v1.2.1 -d template=contract https://github.com/djfiend/devops-templates.git .
 ```
 
 Existing files show as conflicts; Copier asks per file. Keep your own code and
@@ -113,5 +113,5 @@ git clone https://github.com/djfiend/devops-templates.git ~/devops/dev/projects/
 export DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates
 ```
 
-Pin a release with `DEVOPS_TEMPLATES_REF=v1.2.0`; without it a local clone renders
+Pin a release with `DEVOPS_TEMPLATES_REF=v1.2.1`; without it a local clone renders
 its `HEAD`.

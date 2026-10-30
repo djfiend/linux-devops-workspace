@@ -41,7 +41,7 @@ library fit together: [docs/system-integration.md](docs/system-integration.md).
 ### Install a release
 
 ```bash
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.0
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.1
 ```
 
 Once per machine, put `~/.local/bin` on `PATH` if it isn't already, then open a new
@@ -55,7 +55,7 @@ uv tool update-shell
 wt --version
 ```
 
-Expected: `wt (devops-workspace 5.1.0)`.
+Expected: `wt (devops-workspace 5.1.1)`.
 
 uv builds the package in its own isolated environment; nothing is installed into
 your system Python. Its one runtime dependency, [Copier](https://copier.readthedocs.io/)
@@ -178,7 +178,7 @@ devops-new --name NAME --type TYPE [options]
 | `--description TEXT` | One sentence: what the project is (README, `AGENTS.md`, `pyproject.toml`) |
 | `--clone URL` | Clone an existing repo into `projects/<name>` instead of scaffolding |
 | `--templates-src URL\|PATH` | devops-templates source; default `$DEVOPS_TEMPLATES_SRC`, else GitHub |
-| `--templates-ref REF` | Templates tag or ref; default `$DEVOPS_TEMPLATES_REF`, else this release's pin (`v1.2.0`); `HEAD` for a local source |
+| `--templates-ref REF` | Templates tag or ref; default `$DEVOPS_TEMPLATES_REF`, else this release's pin (`v1.2.1`); `HEAD` for a local source |
 | `--no-git` | Skip all Git operations |
 | `--no-uv` | Python projects: skip `uv lock` and `uv sync` |
 | `--remote URL` | Set the Git remote `origin` (scaffolded projects only) |
@@ -289,9 +289,17 @@ with Copier: the `project` template, then the `contract` layer (the
 layer records its answers in `.copier-answers.<template>.yml` — commit them; that
 is what `devops-update` reads.
 
-Each toolkit release pins one templates release (`TEMPLATES_REF`, `v1.2.0` in
-v5.1.0), and the toolkit's gate scaffolds every type from exactly that one.
-Override it per run (`--templates-src`, `--templates-ref`) or per shell:
+Each toolkit release pins one templates release (`TEMPLATES_REF`, `v1.2.1` in
+v5.1.1), and the toolkit's gate scaffolds every type from exactly that one.
+
+Python names must also produce a valid import: hard keywords such as `class`
+are refused before rendering (including previews). Use `class-app` instead;
+soft keywords such as `match`, `case` and `type` remain valid. Other project
+types keep their existing naming rules. Existing invalid Python projects need
+manual repair; upgrading the toolkit does not rename their packages.
+
+Override the templates source or ref per run (`--templates-src`, `--templates-ref`)
+or per shell:
 
 ```bash
 export DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates
