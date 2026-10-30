@@ -5,10 +5,16 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
-## Unreleased
+## v5.1.1 — 2026-10-29
 
 ### Fixed
 
+- Pins devops-templates **v1.2.1**: Python project names that are hard keywords
+  (such as `class`, `async`, `await`) are refused before rendering invalid imports,
+  including in a dry run. Hyphenated names and soft keywords (`match`, `case`,
+  `type`) remain valid, as do keyword names for non-Python project types. Adds
+  installed-CLI regressions against the selected templates release. Existing
+  invalid Python projects are not automatically repaired.
 - `devops-new --initial-commit` returns exit code 1 when staging or committing
   fails, stops before committing after a staging failure, and does not announce
   project success. Generated files and Git state remain available for inspection;

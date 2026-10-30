@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-10-27 — devops-workspace v5.1.0, devops-templates v1.2.0
+**As of:** 2026-10-29 — prepared devops-workspace v5.1.1; published devops-templates v1.2.1
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -42,7 +42,7 @@ flowchart TB
     subgraph tk["djfiend/linux-devops-workspace (private)"]
         cli["devops-new / devops-update<br/>(Copier Python API)"]
         wtt["wt + wt doctor"]
-        pin["TEMPLATES_REF = v1.2.0"]
+        pin["TEMPLATES_REF = v1.2.1"]
     end
 
     subgraph adopters["Adopting repos"]
@@ -116,16 +116,19 @@ flowchart LR
         t110["v1.1.0<br/>2026-10-17<br/>+ project"]
         t111["v1.1.1<br/>2026-10-23<br/>wording fix"]
         t120["v1.2.0<br/>2026-10-27<br/>contract v1.1, --offline"]
-        t100 --> t110 --> t111 --> t120
+        t121["v1.2.1<br/>2026-10-29<br/>Python keyword validation"]
+        t100 --> t110 --> t111 --> t120 --> t121
     end
     subgraph tkrel["devops-workspace releases"]
         k401["v4.0.1<br/>wt + doctor"]
         k500["v5.0.0<br/>2026-10-17<br/>Copier scaffolding"]
         k501["v5.0.1<br/>2026-10-23<br/>pin v1.1.1"]
         k510["v5.1.0<br/>2026-10-27<br/>pin v1.2.0, --offline"]
-        k401 --> k500 --> k501 --> k510
+        k511["v5.1.1 (prepared)<br/>pin v1.2.1, audit fixes"]
+        k401 --> k500 --> k501 --> k510 --> k511
     end
     k510 -- "TEMPLATES_REF pins" --> t120
+    k511 -- "TEMPLATES_REF pins" --> t121
     t110 -- "README: wt doctor needs<br/>devops-workspace ≥ v4.0.1" --> k401
 ```
 
@@ -137,16 +140,21 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Current version matrix (verified 2026-10-27)
+### Version matrix (release preparation, 2026-10-29)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
 | linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself |
-| devops-templates | v1.2.0 | — | dogfoods its latest release (decision 2026-10-18) |
-| library | v1.2.0 | — | tracks the latest release (decision 2026-10-24). Gate `python3 scripts/library-lint.py --changed`; `mainEditAllow` INDEX.md, GOVERNANCE.md, README.md, claude-outputs/ |
-| new scaffolds | v1.2.0 | v1.2.0 | via `devops-new`; their gate has `--offline` |
+| devops-templates | v1.2.0 | — | self-applied contract; rendered contract files are unchanged in v1.2.1 |
+| library | v1.2.0 (recorded 2026-10-27; not reverified) | — | tracks releases by owner decision; its current adoption is outside this release's scope |
+| new scaffolds with v5.1.1 | v1.2.1 | v1.2.1 | via `devops-new`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo.
+The scaffolding pin and a repo's own contract answers are independent. The toolkit
+and templates keep their existing v1.2.0 contract answers because v1.2.1 changes
+name validation, not rendered contract files. Do not hand-edit answers to align
+these version numbers. The toolkit's prepared version is not published until its
+reviewed merge commit is tagged by the owner.
 
 ---
 
@@ -170,11 +178,13 @@ sequenceDiagram
     AT->>AT: edit contract/ or project/ (+ includes/),<br/>tests, CHANGELOG
     AT->>AT: scripts/check.sh (9 steps)
     Note over AT,AK: optional: prove it in the toolkit BEFORE release<br/>DEVOPS_TEMPLATES_SRC=<templates worktree> scripts/check.sh
-    J->>T: merge --no-ff, tag vX.Y.Z, push
-    T-->>J: CI --strict green
+    J->>T: merge --no-ff, push main
+    T-->>J: CI --strict green on merge commit
+    J->>T: tag vX.Y.Z on that commit, push tag
     AK->>AK: bump TEMPLATES_REF, CHANGELOG,<br/>version (+ VALID_TYPES etc. for a new type)
     AK->>AK: scripts/check.sh (11 steps:<br/>every type scaffolded from the new tag)
-    J->>K: merge --no-ff, tag, push, then uv tool install --force
+    J->>K: merge --no-ff, verify merge CI,<br/>tag, verify version/gate, push tag
+    Note over J,K: host installation is a separate owner action<br/>uv tool install --force from the released tag
     loop each adopting repo (own chore/ worktree)
         J->>P: devops-update (or copier update --answers-file …)
         P-->>J: review diff, gate, wt doctor, merge

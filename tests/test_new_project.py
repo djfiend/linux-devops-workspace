@@ -208,6 +208,67 @@ class InitialCommitSafety(unittest.TestCase):
         self.assertIn("DryRun:  git add -A && git commit", result.stdout)
 
 
+class PythonProjectNaming(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.workspace = Path(self.tmp.name)
+        self.command = shlex.split(os.environ.get("DEVOPS_NEW", "devops-new"))
+
+    def scaffold(self, name, project_type="python", *, dry_run=False):
+        return subprocess.run(
+            [
+                *self.command,
+                "--name",
+                name,
+                "--type",
+                project_type,
+                "--workspace",
+                str(self.workspace),
+                "--no-git",
+                "--no-uv",
+                *(["--dry-run"] if dry_run else []),
+            ],
+            capture_output=True,
+            text=True,
+        )
+
+    def test_python_keywords_are_refused(self):
+        # The templates cover keyword.kwlist exhaustively; exercise representative
+        # names here through the installed toolkit and its selected templates pin.
+        for name in ("class", "async", "await"):
+            for dry_run in (True, False):
+                with self.subTest(name=name, dry_run=dry_run):
+                    result = self.scaffold(name, dry_run=dry_run)
+                    self.assertEqual(
+                        result.returncode, 1, result.stdout + result.stderr
+                    )
+                    self.assertIn("Python keyword", result.stderr)
+                    self.assertNotIn("Project ready:", result.stdout)
+                    project = self.workspace / "projects" / name
+                    if dry_run:
+                        self.assertFalse(project.exists())
+                    else:
+                        self.assertEqual(list(project.iterdir()), [])
+
+    def test_valid_python_imports_compile(self):
+        for name in ("my-tool", "class-tool", "match", "case", "type"):
+            with self.subTest(name=name):
+                result = self.scaffold(name)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                project = self.workspace / "projects" / name
+                self.assertTrue(
+                    (project / "src" / name.replace("-", "_") / "__main__.py").is_file()
+                )
+                for path in project.rglob("*.py"):
+                    compile(path.read_bytes(), str(path), "exec")
+
+    def test_generic_project_can_use_python_keyword(self):
+        result = self.scaffold("class", "generic")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.workspace / "projects/class/README.md").is_file())
+
+
 class CloneDestinationSafety(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

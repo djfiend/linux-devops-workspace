@@ -1,6 +1,6 @@
 # devops-workspace — Operations Guide
 
-**Applies to:** devops-workspace v5.1.0 (pins devops-templates `v1.2.0`)
+**Applies to:** devops-workspace v5.1.1 (pins devops-templates `v1.2.1`)
 **Audience:** the owner (Josh) and agents running day-to-day work with the toolkit
 **Related:** [README](../README.md) (install, command reference) ·
 [technical reference](devops-bootstrap-technical-reference.md) (module internals) ·
@@ -28,7 +28,7 @@ flowchart LR
         sc["scaffold.py<br/>all Copier calls"]
     end
     copier[["Copier >=9.4,<10<br/>(runtime dependency)"]]
-    tpl[("djfiend/devops-templates<br/>tag v1.2.0")]
+    tpl[("djfiend/devops-templates<br/>tag v1.2.1")]
     wsdir[("~/devops/dev<br/>projects/ docs/ experiments/ libraries/")]
     proj[("a project repo<br/>.copier-answers.*.yml<br/>.wtconfig")]
 
@@ -107,8 +107,12 @@ flowchart TD
     T --> V{"name kebab-case?"}
     V -- no --> X1["exit 1"]
     V -- yes --> E{"projects/NAME exists?"}
-    E -- "yes, no --force" --> X2["exit 1"]
-    E -- "no, or --force" --> P["Copier run_copy: template=project<br/>project_type, repo_name, repo_description"]
+    E -- yes --> EC{"--initial-commit<br/>and Git enabled?"}
+    EC -- yes --> XI["exit 1 before rendering<br/>preserve existing files/index"]
+    EC -- no --> F{"--force?"}
+    F -- no --> X2["exit 1"]
+    F -- yes --> P["Copier run_copy: template=project<br/>project_type, repo_name, repo_description"]
+    E -- no --> P
     P --> C["Copier run_copy: template=contract"]
     C --> G{"--no-git?"}
     G -- no --> GI["git init --initial-branch=main<br/>(+ origin if --remote)"]
@@ -117,10 +121,19 @@ flowchart TD
     PY -- "yes, uv present, no --no-uv" --> UV["uv lock → uv sync"]
     PY -- no --> IC
     UV --> IC{"--initial-commit<br/>and git identity?"}
-    IC -- yes --> CM["commit: chore: scaffold TYPE project<br/>from devops-templates REF"]
+    IC -- yes --> CM{"stage and commit succeed?"}
     IC -- no --> D
-    CM --> D["Done: fill TODOs in README.md / AGENTS.md,<br/>then scripts/check.sh && wt doctor"]
+    CM -- yes --> D["Done: fill TODOs in README.md / AGENTS.md,<br/>then scripts/check.sh && wt doctor"]
+    CM -- no --> XF["exit 1<br/>preserve files/index for inspection"]
 ```
+
+The pinned template rejects hard Python keyword names (for example `class`)
+before rendering imports. `class-app` and soft keywords (`match`, `case`, `type`)
+remain valid; other project types retain their naming behavior. With Git enabled,
+`--initial-commit` refuses any existing destination before rendering, even with
+`--force`. If staging or committing fails for a new project, the command exits 1,
+preserves files/index for inspection, and suppresses the success footer. Missing
+identity remains a warning/skip with exit 0.
 
 Both Copier calls run with `defaults=True`, `unsafe=False` (no Copier tasks) and
 `skip_if_exists=["*"]` — nothing that already exists is ever overwritten, which is
@@ -177,11 +190,11 @@ flowchart TD
 Operating procedure (inside a `chore/…` worktree, never the main checkout):
 
 ```bash
-wt new chore/templates-v1-2-0
+wt new chore/templates-v1-2-1
 ```
 
 ```bash
-cd "$(wt path chore/templates-v1-2-0)"
+cd "$(wt path chore/templates-v1-2-1)"
 ```
 
 ```bash
@@ -306,16 +319,41 @@ sequenceDiagram
     G-->>A: GATE PASSED 11/11
     A->>A: final commit with Handoff block
     J->>M: git merge --no-ff topic branch
-    J->>M: git tag -a vX.Y.Z (on the merge commit)
-    J->>G: scripts/check.sh (tag on HEAD must match version)
-    J->>GH: git push origin main, then git push origin vX.Y.Z
+    J->>GH: main merge is pushed
     GH-->>J: CI check.yml --strict, Python 3.10 + 3.14
+    J->>M: git tag -a vX.Y.Z (on the reviewed merge commit)
+    J->>G: scripts/check.sh (tag on HEAD must match version)
+    J->>GH: git push origin refs/tags/vX.Y.Z
     J->>H: uv tool install --force …@vX.Y.Z
     J->>J: wt rm topic branch
 ```
 
 Versioning is SemVer: a removed command, flag or behaviour an existing user relies on
 is a major (with a `docs/migrating-to-vN.md`); new features are minor; fixes patch.
+
+For the prepared **v5.1.1** patch release, require green PR checks and then green
+Python 3.10/3.14 checks on the reviewed main merge commit. `check.yml` does not
+run on tag pushes: those merge-commit checks are the strict CI evidence. Confirm
+the main checkout is clean, local and remote main match the reviewed commit,
+`pyproject.toml` says `5.1.1`, and the remote v1.2.1 template tag still identifies
+the release reviewed for this adoption. Check for an existing v5.1.1 tag before
+creating one; never replace a published tag.
+
+After owner approval, from that main checkout:
+
+```bash
+git tag -a v5.1.1 -m "v5.1.1: audit safety fixes, pin devops-templates v1.2.1" HEAD
+scripts/check.sh
+git show --no-patch v5.1.1
+git push origin refs/tags/v5.1.1
+git ls-remote --tags origin refs/tags/v5.1.1 'refs/tags/v5.1.1^{}'
+```
+
+Proceed to the push only after the gate passes; its package step checks the tag
+against the installed wheel's version. Verify the remote peeled tag commit equals
+the reviewed merge commit. If any step fails, inspect the failed state before
+recovery. Publication does not install the toolkit on a machine; any real upgrade
+uses the tagged install command in the README with separate owner authorization.
 
 ---
 
