@@ -9,6 +9,10 @@ summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
 ### Fixed
 
+- `devops-new --initial-commit` returns exit code 1 when staging or committing
+  fails, stops before committing after a staging failure, and does not announce
+  project success. Generated files and Git state remain available for inspection;
+  missing Git identity still warns and skips the commit with exit code 0.
 - `wt` no longer substitutes the current checkout branch for a missing explicit
   `wt.base`. Doctor and strict status fail, creation/removal refuse before
   mutations, and multi-repository scans continue with a configuration finding.

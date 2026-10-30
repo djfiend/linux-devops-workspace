@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -135,6 +136,76 @@ class InitialCommitSafety(unittest.TestCase):
         self.assertTrue((self.project / ".wtconfig").is_file())
         self.assertTrue(self.git("rev-parse", "--verify", "HEAD"))
         self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def commit_failure_template(self):
+        template = self.workspace / "git-template"
+        hooks = template / "hooks"
+        hooks.mkdir(parents=True)
+        self.env.update(
+            GIT_TEMPLATE_DIR=str(template),
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_NOSYSTEM="1",
+        )
+        return template, hooks
+
+    def test_rejected_commit_fails_and_preserves_staged_project(self):
+        _, hooks = self.commit_failure_template()
+        hook = hooks / "pre-commit"
+        hook.write_text(
+            "#!/bin/sh\ncp .git/index .git/rejected-index\n"
+            "echo fixture-reject >&2\nexit 1\n"
+        )
+        hook.chmod(0o755)
+        result = self.scaffold()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("git commit failed: fixture-reject", result.stderr)
+        self.assertNotIn("Project ready:", result.stdout)
+        self.assertNotIn("=== Done ===", result.stdout)
+        self.assertTrue((self.project / "README.md").is_file())
+        self.assertEqual(
+            (self.project / ".git/index").read_bytes(),
+            (self.project / ".git/rejected-index").read_bytes(),
+        )
+        self.assertIn("README.md", self.git("diff", "--cached", "--name-only"))
+        self.assertEqual(self.git("ls-files", "--others", "--exclude-standard"), "")
+        self.assertEqual(self.git("log", "--all", "--format=%H"), "")
+
+    def test_staging_failure_stops_before_commit_and_preserves_lock(self):
+        _, hooks = self.commit_failure_template()
+        # Inject a real index lock just before staging. Putting it in the init
+        # template would also break Copier's temporary template clone too early.
+        real_git = shutil.which("git")
+        self.assertIsNotNone(real_git)
+        bin_dir = self.workspace / "bin"
+        bin_dir.mkdir()
+        wrapper = bin_dir / "git"
+        wrapper.write_text(
+            '#!/bin/sh\nif [ "$1" = add ]; then\n'
+            "  echo fixture-lock > .git/index.lock\nfi\n"
+            f'exec {shlex.quote(real_git)} "$@"\n'
+        )
+        wrapper.chmod(0o755)
+        self.env["PATH"] = str(bin_dir) + os.pathsep + self.env["PATH"]
+        hook = hooks / "pre-commit"
+        hook.write_text("#!/bin/sh\necho hook-ran > .git/hook-ran\n")
+        hook.chmod(0o755)
+        result = self.scaffold()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("git add failed:", result.stderr)
+        self.assertNotIn("git commit failed:", result.stderr)
+        self.assertNotIn("Project ready:", result.stdout)
+        self.assertTrue((self.project / "README.md").is_file())
+        self.assertEqual(
+            (self.project / ".git/index.lock").read_text(), "fixture-lock\n"
+        )
+        self.assertFalse((self.project / ".git/index").exists())
+        self.assertFalse((self.project / ".git/hook-ran").exists())
+
+    def test_initial_commit_dry_run_writes_nothing(self):
+        result = self.scaffold("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.project.exists())
+        self.assertIn("DryRun:  git add -A && git commit", result.stdout)
 
 
 class CloneDestinationSafety(unittest.TestCase):
