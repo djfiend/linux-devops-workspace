@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-10-29 — prepared devops-workspace v5.1.1; published devops-templates v1.2.1
+**As of:** 2026-11-01 — devops-workspace v5.1.1 and devops-templates v1.2.1, both published
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -124,7 +124,7 @@ flowchart LR
         k500["v5.0.0<br/>2026-10-17<br/>Copier scaffolding"]
         k501["v5.0.1<br/>2026-10-23<br/>pin v1.1.1"]
         k510["v5.1.0<br/>2026-10-27<br/>pin v1.2.0, --offline"]
-        k511["v5.1.1 (prepared)<br/>pin v1.2.1, audit fixes"]
+        k511["v5.1.1<br/>2026-10-29<br/>pin v1.2.1, audit fixes"]
         k401 --> k500 --> k501 --> k510 --> k511
     end
     k510 -- "TEMPLATES_REF pins" --> t120
@@ -140,21 +140,21 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (release preparation, 2026-10-29)
+### Version matrix (2026-11-01)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
-| linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself |
-| devops-templates | v1.2.0 | — | self-applied contract; rendered contract files are unchanged in v1.2.1 |
-| library | v1.2.0 (recorded 2026-10-27; not reverified) | — | tracks releases by owner decision; its current adoption is outside this release's scope |
+| linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself; rendered contract files are unchanged in v1.2.1 |
+| devops-templates | v1.2.1 | — | self-applied contract, kept at the latest release (only `_commit` moved) |
+| library | v1.2.1 | — | tracks the latest release by owner decision (only `_commit` moved) |
 | new scaffolds with v5.1.1 | v1.2.1 | v1.2.1 | via `devops-new`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo.
-The scaffolding pin and a repo's own contract answers are independent. The toolkit
-and templates keep their existing v1.2.0 contract answers because v1.2.1 changes
-name validation, not rendered contract files. Do not hand-edit answers to align
-these version numbers. The toolkit's prepared version is not published until its
-reviewed merge commit is tagged by the owner.
+The scaffolding pin and a repo's own contract answers are independent. v1.2.1
+changes name validation, not rendered contract files, so the toolkit keeps its
+v1.2.0 contract answers; devops-templates and the library moved to v1.2.1 with a
+`copier update` that changed only `_commit`, because both track the latest release.
+Do not hand-edit answers to align these version numbers.
 
 ---
 

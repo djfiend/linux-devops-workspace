@@ -331,22 +331,22 @@ sequenceDiagram
 Versioning is SemVer: a removed command, flag or behaviour an existing user relies on
 is a major (with a `docs/migrating-to-vN.md`); new features are minor; fixes patch.
 
-For the prepared **v5.1.1** patch release, require green PR checks and then green
-Python 3.10/3.14 checks on the reviewed main merge commit. `check.yml` does not
-run on tag pushes: those merge-commit checks are the strict CI evidence. Confirm
-the main checkout is clean, local and remote main match the reviewed commit,
-`pyproject.toml` says `5.1.1`, and the remote v1.2.1 template tag still identifies
-the release reviewed for this adoption. Check for an existing v5.1.1 tag before
+For a release `vX.Y.Z`, require green PR checks and then green Python 3.10/3.14
+checks on the reviewed main merge commit. `check.yml` does not run on tag pushes:
+those merge-commit checks are the strict CI evidence. Confirm the main checkout is
+clean, local and remote main match the reviewed commit, `pyproject.toml` says
+`X.Y.Z`, and, if `TEMPLATES_REF` moved, the remote templates tag still identifies
+the release reviewed for this adoption. Check for an existing `vX.Y.Z` tag before
 creating one; never replace a published tag.
 
 After owner approval, from that main checkout:
 
 ```bash
-git tag -a v5.1.1 -m "v5.1.1: audit safety fixes, pin devops-templates v1.2.1" HEAD
+git tag -a vX.Y.Z -m "vX.Y.Z: <one-line summary>" HEAD
 scripts/check.sh
-git show --no-patch v5.1.1
-git push origin refs/tags/v5.1.1
-git ls-remote --tags origin refs/tags/v5.1.1 'refs/tags/v5.1.1^{}'
+git show --no-patch vX.Y.Z
+git push origin refs/tags/vX.Y.Z
+git ls-remote --tags origin refs/tags/vX.Y.Z 'refs/tags/vX.Y.Z^{}'
 ```
 
 Proceed to the push only after the gate passes; its package step checks the tag
@@ -354,6 +354,9 @@ against the installed wheel's version. Verify the remote peeled tag commit equal
 the reviewed merge commit. If any step fails, inspect the failed state before
 recovery. Publication does not install the toolkit on a machine; any real upgrade
 uses the tagged install command in the README with separate owner authorization.
+
+Example: v5.1.1 (2026-10-29: audit safety fixes, pin devops-templates v1.2.1) was
+published this way; its annotated tag peels to merge `5bba55c`.
 
 ---
 
