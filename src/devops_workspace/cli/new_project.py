@@ -16,7 +16,7 @@ Usage:
     # Test an unreleased template from a local clone (its HEAD, uncommitted
     # changes included), or pin another release
     devops-new --name demo --type bash --templates-src ~/devops/dev/projects/devops-templates
-    devops-new --name demo --type bash --templates-ref v1.2.1
+    devops-new --name demo --type bash --templates-ref v1.2.2
 
     # Bring an existing repo into the workspace (clones straight into projects/<name>)
     devops-new --clone git@github.com:org/repo.git
