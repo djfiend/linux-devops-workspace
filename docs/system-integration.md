@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-11-01 — devops-workspace v5.1.1 and devops-templates v1.2.1, both published
+**As of:** 2026-11-12 — devops-templates v1.2.2 published; devops-workspace v5.1.2 prepared (pins v1.2.2)
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -117,7 +117,8 @@ flowchart LR
         t111["v1.1.1<br/>2026-10-23<br/>wording fix"]
         t120["v1.2.0<br/>2026-10-27<br/>contract v1.1, --offline"]
         t121["v1.2.1<br/>2026-10-29<br/>Python keyword validation"]
-        t100 --> t110 --> t111 --> t120 --> t121
+        t122["v1.2.2<br/>2026-11-12<br/>scaffold CI pins"]
+        t100 --> t110 --> t111 --> t120 --> t121 --> t122
     end
     subgraph tkrel["devops-workspace releases"]
         k401["v4.0.1<br/>wt + doctor"]
@@ -125,10 +126,12 @@ flowchart LR
         k501["v5.0.1<br/>2026-10-23<br/>pin v1.1.1"]
         k510["v5.1.0<br/>2026-10-27<br/>pin v1.2.0, --offline"]
         k511["v5.1.1<br/>2026-10-29<br/>pin v1.2.1, audit fixes"]
-        k401 --> k500 --> k501 --> k510 --> k511
+        k512["v5.1.2<br/>2026-11-12<br/>pin v1.2.2"]
+        k401 --> k500 --> k501 --> k510 --> k511 --> k512
     end
     k510 -- "TEMPLATES_REF pins" --> t120
     k511 -- "TEMPLATES_REF pins" --> t121
+    k512 -- "TEMPLATES_REF pins" --> t122
     t110 -- "README: wt doctor needs<br/>devops-workspace ≥ v4.0.1" --> k401
 ```
 
@@ -140,14 +143,14 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (2026-11-01)
+### Version matrix (2026-11-12)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
-| linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself; rendered contract files are unchanged in v1.2.1 |
+| linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself; rendered contract files are unchanged in v1.2.1 and v1.2.2 |
 | devops-templates | v1.2.1 | — | self-applied contract, kept at the latest release (only `_commit` moved) |
 | library | v1.2.1 | — | tracks the latest release by owner decision (only `_commit` moved) |
-| new scaffolds with v5.1.1 | v1.2.1 | v1.2.1 | via `devops-new`; their gate has `--offline` |
+| new scaffolds with v5.1.2 | v1.2.2 | v1.2.2 | via `devops-new`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo.
 The scaffolding pin and a repo's own contract answers are independent. v1.2.1

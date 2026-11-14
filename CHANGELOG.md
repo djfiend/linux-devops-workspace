@@ -5,6 +5,17 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
+## v5.1.2 — 2026-11-12
+
+### Fixed
+
+- Pins devops-templates **v1.2.2**: new scaffolds' CI (`.github/workflows/check.yml`,
+  every project type) pins `astral-sh/setup-uv` v10.3.3 instead of v10.3.0, the
+  same pin as this repository's CI. The templates gate now fails when a scaffold
+  CI pin drifts from the templates repository's own Dependabot-maintained CI.
+  Existing projects keep their seeded workflow; their own Dependabot proposes the
+  same bump. No contract answers, permissions or rendered contract files change.
+
 ## v5.1.1 — 2026-10-29
 
 ### Fixed
