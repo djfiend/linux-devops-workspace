@@ -355,8 +355,9 @@ the reviewed merge commit. If any step fails, inspect the failed state before
 recovery. Publication does not install the toolkit on a machine; any real upgrade
 uses the tagged install command in the README with separate owner authorization.
 
-Example: v5.1.1 (2026-10-29: audit safety fixes, pin devops-templates v1.2.1) was
-published this way; its annotated tag peels to merge `5bba55c`.
+Example: v5.1.2 (2026-11-12: pin devops-templates v1.2.2) was published this way;
+its annotated tag peels to merge `27bb909`. Before it, v5.1.1 (2026-10-29: audit
+safety fixes, pin v1.2.1) peeled to merge `5bba55c`.
 
 ---
 

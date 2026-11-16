@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-11-12 — devops-templates v1.2.2 published; devops-workspace v5.1.2 prepared (pins v1.2.2)
+**As of:** 2026-11-15 — devops-workspace v5.1.2 and devops-templates v1.2.2, both published
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -143,20 +143,23 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (2026-11-12)
+### Version matrix (2026-11-15)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
 | linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself; rendered contract files are unchanged in v1.2.1 and v1.2.2 |
-| devops-templates | v1.2.1 | — | self-applied contract, kept at the latest release (only `_commit` moved) |
-| library | v1.2.1 | — | tracks the latest release by owner decision (only `_commit` moved) |
+| devops-templates | v1.2.2 | — | self-applied contract, kept at the latest release (only `_commit` moved) |
+| library | v1.2.2 | — | tracks the latest release by owner decision (only `_commit` moved) |
+| plex-admin-scripts | v1.2.2 | v1.2.2 (python) | predates the templates; adopted with `copier copy`, `project` then `contract` (library backlog item 16; merged 2026-11-15) |
+| terraform-incus-lab, workstation-backup | v1.2.1 | v1.2.1 | scaffolded by v5.1.1; v1.2.2 changes no file they render (their seeded CI gets the setup-uv bump from their own Dependabot), so `devops-update` would move only `_commit` |
 | new scaffolds with v5.1.2 | v1.2.2 | v1.2.2 | via `devops-new`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo.
 The scaffolding pin and a repo's own contract answers are independent. v1.2.1
 changes name validation, not rendered contract files, so the toolkit keeps its
-v1.2.0 contract answers; devops-templates and the library moved to v1.2.1 with a
-`copier update` that changed only `_commit`, because both track the latest release.
+v1.2.0 contract answers; devops-templates and the library moved to v1.2.1 and then
+v1.2.2 with `copier update`s that changed only `_commit`, because both track the
+latest release.
 Do not hand-edit answers to align these version numbers.
 
 ---
