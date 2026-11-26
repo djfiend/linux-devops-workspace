@@ -44,6 +44,7 @@ from devops_workspace.workspace import (
     error,
     git_available,
     git_clone,
+    git_contract_config,
     git_init,
     git_initial_commit,
     git_set_remote,
@@ -214,6 +215,8 @@ def clone(args: argparse.Namespace, projects: Path, workspace: Path) -> int:
         and not args.dry_run
     ):
         return 1
+    if not args.dry_run:
+        git_contract_config(project_dir)
 
     header("Done")
     info(f"  Project ready: {project_dir}")
@@ -328,7 +331,10 @@ def main() -> int:
         warn("git not found in PATH — skipping Git operations.")
     else:
         header("Git setup")
-        git_init(project_dir, dry_run=args.dry_run)
+        # Only a repo created here gets the local contract config; an existing repo
+        # (--force) is left as it was — devops-update sets it, wt doctor reports it.
+        if git_init(project_dir, dry_run=args.dry_run):
+            git_contract_config(project_dir)
         if args.remote:
             git_set_remote(project_dir, args.remote, dry_run=args.dry_run)
 

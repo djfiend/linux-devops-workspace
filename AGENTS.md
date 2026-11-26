@@ -15,7 +15,7 @@ Console scripts (`[project.scripts]` in `pyproject.toml`); each documents its us
 - `devops-update` (`…cli.update_project`) — `copier update` a project's template layers (`--commit`, `--dry-run`)
 - `devops-test` (`…cli.test_workspace`) — read-only validation of a workspace, exits 1 on failure
 - `devops-list` (`…cli.list_projects`) — list projects with git/venv status
-- `wt` (`devops_workspace.wt`, which execs `src/devops_workspace/wt/wt.sh`) — `new`, `status`, `path`, `rm [--unlock]`, `doctor`
+- `wt` (`devops_workspace.wt`, which execs `src/devops_workspace/wt/wt.sh`) — `new`, `status`, `path`, `rm [--unlock]`, `doctor`, `locks [--clear]`
 
 `devops-init`, `devops-new`, `devops-test` and `devops-list` accept `--workspace PATH`. Run your working tree without a release: `uv tool install --force --editable .` (the v3 root shims were removed in v5.0.0). Copier is imported lazily (`devops_workspace/scaffold.py`), never at module level.
 
@@ -57,7 +57,7 @@ This repo follows the [multi-agent ready contract](https://github.com/djfiend/de
 - **Trunk:** the base branch is `main` (`wt.base`). There is no `dev` branch.
 - **One task = one worktree = one topic branch** named `<type>/<description>`, created with `wt new <type>/<description>` under `.worktrees/` (git-ignored). Never work directly on `main`.
 - **The main checkout is an integration point, not a workspace.** For Claude Code, `.claude/hooks/main-checkout-guard.py` judges each file edit by the target file's checkout: it blocks edits in the main checkout (except `wt.mainEditAllow` paths) and edits from one linked worktree into another. A session in the main checkout may still edit linked worktrees; that is deliberate, and it does not make that session their owner. Owner-only override: `REPO_ALLOW_MAIN_EDIT=1`. The hook does not see shell writes (`sed -i`, heredocs) — the rules still apply to them.
-- **Merging:** topic branches merge into `main` with `git merge --no-ff`, by Josh or an integrator he started. Agents never merge their own branch. Keep a branch current with `git merge main` — never rebase or force-push. Merge or explicitly park a branch within ~7 days.
+- **Merging:** topic branches reach `main` through a pull request merged with a merge commit ("Create a merge commit", `gh pr merge --merge`), by Josh or an integrator he started (contract C2.3). Agents never merge their own branch. Keep a branch current with `git merge main` — never rebase or force-push. Merge or explicitly park a branch within ~7 days.
 - **Environments:** a worktree belongs to the environment that created it. To continue elsewhere, commit, then add a fresh worktree there against the same branch. In an ephemeral environment (Cowork VM, container), lock the worktree at creation with a reason naming the session, and finish to merge-ready before the session ends. Leave no uncommitted work in any worktree.
 - **Never run `git worktree prune`** from an environment that did not create the worktrees.
 - **Refs:** a tool writes refs only under its own namespace (`refs/<tool>/…`).
@@ -84,7 +84,7 @@ Package `src/devops_workspace/`. The CLI modules under `cli/` (`init_workspace`,
 
 - **Path resolution**: `resolve_workspace_path()` — priority: `--workspace` arg → `$DEVOPS_WORKSPACE` → `~/devops/dev`
 - **Idempotent filesystem helpers**: `ensure_dir()`, `ensure_file()` — never overwrite, always check first. `sync_file()` is the exception: it overwrites tool-generated/informational files (e.g. the workspace root `README.md`) whenever their content drifts from the source of truth, because those files aren't user content
-- **Git helpers**: `git_init()` (always `--initial-branch=main`), `git_clone()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()` (asks `git var`, so identity resolves exactly as for `git commit`)
+- **Git helpers**: `git_init()` (always `--initial-branch=main`), `git_contract_config()` (`CONTRACT_GIT_CONFIG`: `core.hooksPath`, `merge.ff`, `pull.ff` in a repo that has the contract's `.githooks/`; devops-new, `--clone` and devops-update call it), `git_clone()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()` (asks `git var`, so identity resolves exactly as for `git commit`)
 - **Color output**: `info/ok/skip/warn/error/header()` — auto-disabled when stdout is not a tty
 - **Project types and templates**: `VALID_TYPES` (the `project_type` choices of the templates' `project` template), `TEMPLATES_URL` / `TEMPLATES_REF` (the pinned devops-templates release), `resolve_templates()` (argument → `DEVOPS_TEMPLATES_SRC`/`_REF` → pin; a local source defaults to `HEAD`), `TEMPLATE_LAYERS` (`project`, then `contract`), `KEBAB_RE`
 - **v3 leftovers**: `LEGACY_TOOLKIT_FILES` / `legacy_toolkit_copies()` — the files v3 copied into `~/devops/`; `devops-init` and `devops-test` report them, never delete them

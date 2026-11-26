@@ -233,7 +233,7 @@ stateDiagram-v2
     end note
     Working --> GatePassed: scripts/check.sh exits 0
     GatePassed --> HandedOff: final commit carries<br/>the Handoff block
-    HandedOff --> Merged: Josh: git merge --no-ff
+    HandedOff --> Merged: Josh: PR merged with a merge commit
     Merged --> Removed: Josh: wt rm [--unlock] type/desc
     Removed --> [*]
 
@@ -318,8 +318,8 @@ sequenceDiagram
     A->>G: scripts/check.sh
     G-->>A: GATE PASSED 11/11
     A->>A: final commit with Handoff block
-    J->>M: git merge --no-ff topic branch
-    J->>GH: main merge is pushed
+    J->>GH: PR merged with a merge commit (ruleset: check green)
+    J->>M: git pull (pull.ff=only)
     GH-->>J: CI check.yml --strict, Python 3.10 + 3.14
     J->>M: git tag -a vX.Y.Z (on the reviewed merge commit)
     J->>G: scripts/check.sh (tag on HEAD must match version)
@@ -395,6 +395,9 @@ Responsibility split (RACI-lite):
 | Scaffold is on `master` | scaffolded with v4 | v5 always uses `--initial-branch=main`; rename the branch (see migrating-to-v5) |
 | `devops-update`: "uncommitted changes" | Copier needs a clean tree | commit or stash, re-run |
 | `devops-update` stopped after one layer | by design without `--commit` | review, gate, commit, run again |
+| `devops-update`: "main checkout of a contract repo" | the main checkout takes no commits (contract C2.3) | `wt new chore/update-templates`, run it on that worktree, open a PR |
+| `pre-commit: refusing a commit in the main checkout` | the contract's git hook (C10.3) | make the change in a worktree; owner-only override `REPO_ALLOW_MAIN_EDIT=1` |
+| git fails with `index.lock` / `*.lock` exists, no git running | a process (often a Cowork VM without its delete grant) could not remove its lock | `wt locks` to list, `wt locks --clear` to move them aside (from the host for a VM's files) |
 | `<<<<<<<` markers after an update | a managed file was edited locally (drift) | resolve, then move that change into devops-templates |
 | `check.sh --offline` exits 2 at once | `DEVOPS_TEMPLATES_SRC` unset, or the clone lacks the pinned tag | point it at your devops-templates clone; `git fetch --tags` there while online |
 | `check.sh --offline`: uv "not found in the cache" | cold uv cache (new pin, new machine, cache pruned) | run the gate online once, then `--offline` again |

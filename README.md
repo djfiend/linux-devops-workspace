@@ -212,6 +212,15 @@ Copier only updates a clean tree, so the layers go one at a time:
   to <ref>` and continues through all layers (stops on conflicts).
 - `devops-update --dry-run` — shows what each layer would change; writes nothing.
 
+In a contract repo, run it on a worktree, not the main checkout, which takes no
+commits since contract v1.2: `wt new chore/update-templates`, then
+`devops-update .worktrees/chore-update-templates --commit`, and open a pull request.
+On the main checkout it refuses (except `--dry-run`; owner override
+`REPO_ALLOW_MAIN_EDIT=1`). At the end it sets the local git config the contract
+needs — `core.hooksPath=.githooks`, `merge.ff=false`, `pull.ff=only` — once the repo
+has the contract's git hooks (devops-templates v1.2.3 or later). `devops-new` sets
+the same config in a repo it creates, and `devops-new --clone` in a contract repo it clones.
+
 ### `devops-test`
 
 ```bash
@@ -240,6 +249,7 @@ wt status [--strict] [--all | <scan-root>]       # what's in flight; --strict ex
 wt path <type>/<description>                     # print a worktree's path
 wt rm [--unlock] <type>/<description | slug>     # remove a clean worktree + its merged branch (or a merged branch by name)
 wt doctor [<repo-path>]                          # check a repo against the multi-agent-ready contract
+wt locks [--clear] [--min-age <minutes>]         # git lock/temp files left behind; --clear moves them aside
 wt --version
 ```
 

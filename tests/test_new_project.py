@@ -136,6 +136,10 @@ class InitialCommitSafety(unittest.TestCase):
         self.assertTrue((self.project / ".wtconfig").is_file())
         self.assertTrue(self.git("rev-parse", "--verify", "HEAD"))
         self.assertEqual(self.git("status", "--porcelain"), "")
+        # A repo devops-new created gets the local contract config (C10.3, C2.5).
+        self.assertEqual(self.git("config", "--local", "core.hooksPath"), ".githooks")
+        self.assertEqual(self.git("config", "--local", "merge.ff"), "false")
+        self.assertEqual(self.git("config", "--local", "pull.ff"), "only")
 
     def commit_failure_template(self):
         template = self.workspace / "git-template"
@@ -145,6 +149,11 @@ class InitialCommitSafety(unittest.TestCase):
             GIT_TEMPLATE_DIR=str(template),
             GIT_CONFIG_GLOBAL=os.devnull,
             GIT_CONFIG_NOSYSTEM="1",
+            # devops-new sets core.hooksPath=.githooks in the new repo (contract C10.3),
+            # which would bypass the fixture hooks; environment config outranks it.
+            GIT_CONFIG_COUNT="1",
+            GIT_CONFIG_KEY_0="core.hooksPath",
+            GIT_CONFIG_VALUE_0=str(hooks),
         )
         return template, hooks
 
@@ -376,6 +385,34 @@ class CloneDestinationSafety(unittest.TestCase):
                 )
                 self.assertEqual(self.git(dest, "status", "--porcelain"), "")
                 self.assertFalse((dest / ".copier-answers.project.yml").exists())
+
+    def local_config(self, repo, key):
+        r = subprocess.run(
+            ["git", "-C", str(repo), "config", "--local", "--get", key],
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    def test_clone_without_contract_hooks_sets_no_local_config(self):
+        result = self.clone("plain")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for key in ("core.hooksPath", "merge.ff", "pull.ff"):
+            self.assertIsNone(self.local_config(self.projects / "plain", key), key)
+
+    def test_clone_of_a_contract_repo_sets_local_config(self):
+        hooks = self.source / ".githooks"
+        hooks.mkdir()
+        (hooks / "pre-commit").write_text("#!/bin/sh\nexit 0\n")
+        self.git(self.source, "add", ".githooks")
+        self.git(self.source, "commit", "-qm", "contract hooks")
+        result = self.clone("contract")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        dest = self.projects / "contract"
+        self.assertEqual(self.local_config(dest, "core.hooksPath"), ".githooks")
+        self.assertEqual(self.local_config(dest, "merge.ff"), "false")
+        self.assertEqual(self.local_config(dest, "pull.ff"), "only")
 
     def test_local_source_name_is_inferred_and_cloned(self):
         result = self.clone(source=str(self.source) + "/")
