@@ -19,6 +19,10 @@
 #                                                    removes just the merged branch. --unlock: also remove a
 #                                                    locked worktree, re-linking it first if it is
 #                                                    registered under another environment's path
+#   wt locks [--clear] [--min-age <minutes>]         list git's own lock and temp files left behind (e.g. by a
+#                                                    Cowork VM that lost its delete grant); --clear moves them to
+#                                                    <git-dir>/stale-locks/<UTC time>/ — never deletes — when no
+#                                                    git process runs and each is older than --min-age (default 10)
 #
 # Worktrees live in <repo>/.worktrees/<type>-<description>/ (must be git-ignored).
 # Repo-agnostic: works in any git repo whose main checkout is a normal (non-bare) clone.
@@ -126,6 +130,10 @@ wt — git worktree helper: one worktree per unit of work, inside the repo.
                                                    removes just the merged branch. --unlock: also remove a
                                                    locked worktree, re-linking it first if it is
                                                    registered under another environment's path
+  wt locks [--clear] [--min-age <minutes>]         list git's own lock and temp files left behind (e.g. by a
+                                                   Cowork VM that lost its delete grant); --clear moves them to
+                                                   <git-dir>/stale-locks/<UTC time>/ — never deletes — when no
+                                                   git process runs and each is older than --min-age (default 10)
 
 Worktrees live in <repo>/.worktrees/<type>-<description>/ (must be git-ignored) and use absolute
 paths, so a worktree only resolves from the environment that created it. See agents/README.md.
@@ -413,6 +421,68 @@ cmd_status() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# locks: git's own lock files (*.lock) and temporary object files (tmp_obj_*, tmp_pack_*,
+# tmp_idx_*) under the repo's common git dir, which covers every worktree's index.lock too.
+# A git process that cannot delete them (a Cowork VM whose delete grant reset) leaves them
+# behind and every later git command fails. Listing is read-only. --clear moves them aside
+# instead of deleting them (backlog item 10), and only when:
+#   - no git process is running here (pgrep -x git; a VM's processes are invisible to the
+#     host, which is what --min-age is for), and
+#   - each file is at least --min-age minutes old ($WT_LOCK_MIN_AGE, default 10).
+# A worktree's `locked` marker is not a lock file: `wt rm --unlock` handles that.
+cmd_locks() {
+  local clear=0 min_age=${WT_LOCK_MIN_AGE:-10}
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --clear)   clear=1; shift ;;
+      --min-age) [[ ${2:-} =~ ^[0-9]+$ ]] || die "--min-age needs a whole number of minutes"
+                 min_age=$2; shift 2 ;;
+      *)         die "usage: wt locks [--clear] [--min-age <minutes>]" ;;
+    esac
+  done
+  local repo common now f rel age
+  repo=$(main_root)
+  common=$(gitq -C "$repo" rev-parse --path-format=absolute --git-common-dir)
+  now=$(date +%s)
+  local -a files=() young=()
+  while IFS= read -r f; do files+=("$f"); done < <(
+    find "$common" -path "$common/stale-locks" -prune -o -type f \
+      \( -name '*.lock' -o -name 'tmp_obj_*' -o -name 'tmp_pack_*' -o -name 'tmp_idx_*' \) -print | sort)
+  if (( ${#files[@]} == 0 )); then
+    printf 'wt locks: no git lock or temporary files in %s\n' "$common"
+    return 0
+  fi
+  printf 'wt locks: %d file(s) in %s\n' "${#files[@]}" "$common"
+  for f in "${files[@]}"; do
+    rel=${f#"$common"/}
+    age=$(( (now - $(stat -c %Y "$f")) / 60 ))
+    if (( age < min_age )); then
+      young+=("$rel"); printf '  %5dm  %s  (younger than %d min: may be in use)\n' "$age" "$rel" "$min_age"
+    else
+      printf '  %5dm  %s\n' "$age" "$rel"
+    fi
+  done
+  if (( ! clear )); then
+    printf 'wt locks: listed only. --clear moves them aside when no git process runs and each is older than %d min\n' "$min_age"
+    return 0
+  fi
+  local pids
+  if ! command -v pgrep >/dev/null 2>&1; then
+    die "--clear refused: pgrep not found, so running git processes cannot be ruled out"
+  fi
+  pids=$(pgrep -x git | tr '\n' ' ' || true)
+  [[ -z ${pids// /} ]] || die "--clear refused: git is running (pid ${pids% }) — wait for it to finish"
+  (( ${#young[@]} == 0 )) || die "--clear refused: ${#young[@]} file(s) younger than $min_age min (--min-age to change)"
+  local dest
+  dest="$common/stale-locks/$(date -u +%Y%m%dT%H%M%SZ)"
+  for f in "${files[@]}"; do
+    rel=${f#"$common"/}
+    mkdir -p "$dest/$(dirname "$rel")"
+    mv -n -- "$f" "$dest/$rel" || die "could not move $rel (permissions? in a Cowork VM, run wt locks from the host)"
+  done
+  printf 'wt locks: moved %d file(s) to %s — nothing was deleted; remove that directory once git works again\n' "${#files[@]}" "$dest"
+}
+
 # doctor: the machine-checkable part of the multi-agent-ready contract
 # (https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md § Machine checks). Read-only.
 # FAIL = a MUST is not met (exit 1); warn = a SHOULD, or something to look at; info = never counts.
@@ -525,7 +595,7 @@ cmd_doctor() {
   else
     direct=$(gitq -C "$repo" rev-list --count --first-parent --no-merges --since=30.days "refs/heads/$base" 2>/dev/null || echo 0)
     if (( direct > 0 )); then
-      d_info C2.3 "$direct non-merge commit(s) on '$base' in 30 days — fine for direct edits; a fast-forwarded topic branch looks the same"
+      d_info C2.3 "$direct non-merge commit(s) on '$base' in 30 days — direct commits or fast-forwarded topic branches; since contract v1.2 every change arrives through a pull request with a merge commit"
     else
       d_ok C2.3 "no non-merge commits on '$base' in 30 days"
     fi
@@ -540,6 +610,30 @@ cmd_doctor() {
   # C10.1 — enforcement where the tool supports it (Claude Code).
   if [[ -f $repo/.claude/settings.json ]]; then d_ok C10.1 ".claude/settings.json present"
   else d_warn C10.1 ".claude/settings.json missing (Claude Code deny/ask rules)"; fi
+
+  # C10.3 — the commit guard for every tool: the contract's git hooks, active through
+  # core.hooksPath (local config, not versioned: devops-new / devops-update set it).
+  local hp
+  hp=$(gitq -C "$repo" config --get core.hooksPath || true)
+  if [[ ! -e $repo/.githooks/pre-commit ]]; then
+    d_fail C10.3 ".githooks/pre-commit missing — update the contract layer (devops-templates v1.3.0 or later): devops-update"
+  elif [[ $hp != .githooks ]]; then
+    d_fail C10.3 "core.hooksPath is '${hp:-unset}', not .githooks — run: git config core.hooksPath .githooks"
+  elif [[ ! -x $repo/.githooks/pre-commit || ! -x $repo/.githooks/pre-merge-commit ]]; then
+    d_fail C10.3 ".githooks/pre-commit or pre-merge-commit is not executable"
+  else
+    d_ok C10.3 "commit guard active (core.hooksPath = .githooks)"
+  fi
+
+  # C2.5 — no fast-forward merges and no merge pulls in this clone (local config).
+  local mff pff
+  mff=$(gitq -C "$repo" config --get merge.ff || true)
+  pff=$(gitq -C "$repo" config --get pull.ff || true)
+  if [[ $mff == false && $pff == only ]]; then
+    d_ok C2.5 "merge.ff = false, pull.ff = only"
+  else
+    d_warn C2.5 "merge.ff = ${mff:-unset}, pull.ff = ${pff:-unset} — run: git config merge.ff false && git config pull.ff only"
+  fi
 
   # C9.3 — refs written by other tools: information only.
   local ns
@@ -559,6 +653,7 @@ cmd_doctor() {
 
 case ${1:-} in
   doctor) shift; cmd_doctor "$@" ;;
+  locks)  shift; cmd_locks "$@" ;;
   new)    shift; cmd_new "$@" ;;
   status) shift; cmd_status "$@" ;;
   path)   shift; cmd_path "$@" ;;

@@ -15,17 +15,17 @@ Console scripts (`[project.scripts]` in `pyproject.toml`); each documents its us
 - `devops-update` (`…cli.update_project`) — `copier update` a project's template layers (`--commit`, `--dry-run`)
 - `devops-test` (`…cli.test_workspace`) — read-only validation of a workspace, exits 1 on failure
 - `devops-list` (`…cli.list_projects`) — list projects with git/venv status
-- `wt` (`devops_workspace.wt`, which execs `src/devops_workspace/wt/wt.sh`) — `new`, `status`, `path`, `rm [--unlock]`, `doctor`
+- `wt` (`devops_workspace.wt`, which execs `src/devops_workspace/wt/wt.sh`) — `new`, `status`, `path`, `rm [--unlock]`, `doctor`, `locks [--clear]`
 
 `devops-init`, `devops-new`, `devops-test` and `devops-list` accept `--workspace PATH`. Run your working tree without a release: `uv tool install --force --editable .` (the v3 root shims were removed in v5.0.0). Copier is imported lazily (`devops_workspace/scaffold.py`), never at module level.
 
-**Gate (contract C5):** `scripts/check.sh` — the one command that must exit 0 before handoff, declared as `wt.gate` in [`.wtconfig`](.wtconfig). CI (`.github/workflows/check.yml`) runs the same script with `--strict` on Python 3.10 and 3.14, after installing bats, terraform and tflint. It runs every step and prints a summary:
+**Gate (contract C5):** `scripts/check.sh` — the one command that must exit 0 before handoff, declared as `wt.gate` in [`.wtconfig`](.wtconfig). CI (`.github/workflows/check.yml`) runs the same script with `--strict` on Python 3.10 and 3.14, after installing bats, terraform and tflint; its `check` job passes only when both did, and is the status the `main` ruleset requires. The gate runs every step and prints a summary:
 
 - `python >= 3.10`: the running interpreter (`$PYTHON`, default `python3`) is at least Python 3.10, the toolkit's floor
 - `ruff check` and `ruff format --check` (settings in `pyproject.toml` `[tool.ruff]`; ruff version pinned in `check.sh`)
-- `shellcheck` on `scripts/*.sh`, `wt.sh` and `tests/wt/*.sh`; `actionlint` on the workflows
+- `shellcheck` on `scripts/*.sh`, `wt.sh`, `tests/wt/*.sh` and `.githooks/pre-merge-commit`; `actionlint` on the workflows
 - compile every `.py` under the running Python
-- the main-checkout guard hook tests (`python3 -m unittest discover -s .claude/hooks/tests -v`; temp repos only)
+- the main-checkout guard tests: the Claude Code hook (`python3 -m unittest discover -s .claude/hooks/tests -v`) and the git hooks (`… -s .githooks/tests -v`); temp repos only
 - the `wt` suite (`tests/wt/test_wt.sh`; throwaway repos, isolated `HOME`)
 - package: `uv build`, `uv tool install` the wheel into a temp tool dir, every console script answers `--help`, and the version agrees across `pyproject.toml`, `wt --version` and any `v*` tag on `HEAD`
 - integration: the *installed* `devops-init` → `devops-new` for every type from the pinned templates release (once from GitHub, then from one local clone), `--dry-run` / `--force` / bad-name / `--initial-commit` identity checks → `devops-update` (dirty tree refused, no-op at the pin, `--commit` to a newer local tag) → `devops-list` → `devops-test`, in a throwaway `HOME`
@@ -52,12 +52,12 @@ Run it under a specific interpreter with `PYTHON=python3.14 scripts/check.sh`. L
 
 ## Multi-agent operation
 
-This repo follows the [multi-agent ready contract](https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md). Its settings live in [`.wtconfig`](.wtconfig). The contract files (`.wtconfig`, `.claude/settings.json`, the guard hook and its tests, `.gemini/settings.json`) come from the [devops-templates](https://github.com/djfiend/devops-templates) `contract` template — `.copier-answers.contract.yml` records the version and answers. Change them there and pull the release in with `copier update --answers-file .copier-answers.contract.yml`; never hand-edit them here.
+This repo follows the [multi-agent ready contract](https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md). Its settings live in [`.wtconfig`](.wtconfig). The contract files (`.wtconfig`, `.claude/settings.json`, the guard hook and its tests, `.githooks/` and its tests, `.gemini/settings.json`) come from the [devops-templates](https://github.com/djfiend/devops-templates) `contract` template — `.copier-answers.contract.yml` records the version and answers. Change them there and pull the release in with `copier update --answers-file .copier-answers.contract.yml`; never hand-edit them here.
 
 - **Trunk:** the base branch is `main` (`wt.base`). There is no `dev` branch.
 - **One task = one worktree = one topic branch** named `<type>/<description>`, created with `wt new <type>/<description>` under `.worktrees/` (git-ignored). Never work directly on `main`.
-- **The main checkout is an integration point, not a workspace.** For Claude Code, `.claude/hooks/main-checkout-guard.py` judges each file edit by the target file's checkout: it blocks edits in the main checkout (except `wt.mainEditAllow` paths) and edits from one linked worktree into another. A session in the main checkout may still edit linked worktrees; that is deliberate, and it does not make that session their owner. Owner-only override: `REPO_ALLOW_MAIN_EDIT=1`. The hook does not see shell writes (`sed -i`, heredocs) — the rules still apply to them.
-- **Merging:** topic branches merge into `main` with `git merge --no-ff`, by Josh or an integrator he started. Agents never merge their own branch. Keep a branch current with `git merge main` — never rebase or force-push. Merge or explicitly park a branch within ~7 days.
+- **The main checkout is an integration point, not a workspace.** For Claude Code, `.claude/hooks/main-checkout-guard.py` judges each file edit by the target file's checkout: it blocks edits in the main checkout (except `wt.mainEditAllow` paths) and edits from one linked worktree into another. A session in the main checkout may still edit linked worktrees; that is deliberate, and it does not make that session their owner. For every tool, the git hooks in `.githooks/` (active through `core.hooksPath`, set by `devops-new` and `devops-update`) refuse commits and merge commits in the main checkout. Owner-only override for both: `REPO_ALLOW_MAIN_EDIT=1`. The Claude Code hook does not see shell writes (`sed -i`, heredocs), and `--no-verify` skips the git hooks — the rules still apply.
+- **Merging:** topic branches reach `main` through a pull request merged with a merge commit ("Create a merge commit", `gh pr merge --merge`), by Josh or an integrator he started (contract C2.3); the ruleset on `main` allows nothing else and requires the `check` status. Agents never merge their own branch. Keep a branch current with `git merge main` — never rebase or force-push. Merge or explicitly park a branch within ~7 days.
 - **Environments:** a worktree belongs to the environment that created it. To continue elsewhere, commit, then add a fresh worktree there against the same branch. In an ephemeral environment (Cowork VM, container), lock the worktree at creation with a reason naming the session, and finish to merge-ready before the session ends. Leave no uncommitted work in any worktree.
 - **Never run `git worktree prune`** from an environment that did not create the worktrees.
 - **Refs:** a tool writes refs only under its own namespace (`refs/<tool>/…`).
@@ -67,10 +67,11 @@ Enforcement (contract C10):
 
 | Tool | Enforced by | Status |
 |---|---|---|
-| Claude Code | `.claude/settings.json` allow/ask/deny rules + main-checkout guard hook | Enforced. The rules match the installed `wt …` command |
-| Copilot, Gemini CLI, Cline, Codex, others | This file, the gate, and review | Not enforced |
+| Every tool | Git hooks in `.githooks/` (no commits in the main checkout) + the GitHub ruleset on `main` (pull requests only, merge commits only, `check` must pass, no force push) | Enforced |
+| Claude Code | Also `.claude/settings.json` allow/ask/deny rules + main-checkout guard hook (file edits) | Enforced. The rules match the installed `wt …` command |
+| Codex, Gemini CLI, Copilot, Cline, others | Beyond the row above: this file, the gate, and review | Not enforced |
 
-For Claude Code, the hook covers its file-edit tools and the permission rules cover the commands they list; nothing else is enforced. CI runs the gate on every push and PR whichever tool wrote the change, but it checks only what the gate checks: declared scope, one writer per worktree, attribution, the handoff block and owner approvals are checked in review.
+The git hooks cover commits in the main checkout, the ruleset covers what reaches `main`, and for Claude Code the guard hook covers its file-edit tools and the permission rules the commands they list; nothing else is enforced. CI runs the gate on every push and PR whichever tool wrote the change, but it checks only what the gate checks: declared scope, one writer per worktree, attribution, the handoff block and owner approvals are checked in review.
 
 ## Approval boundaries
 
@@ -84,7 +85,7 @@ Package `src/devops_workspace/`. The CLI modules under `cli/` (`init_workspace`,
 
 - **Path resolution**: `resolve_workspace_path()` — priority: `--workspace` arg → `$DEVOPS_WORKSPACE` → `~/devops/dev`
 - **Idempotent filesystem helpers**: `ensure_dir()`, `ensure_file()` — never overwrite, always check first. `sync_file()` is the exception: it overwrites tool-generated/informational files (e.g. the workspace root `README.md`) whenever their content drifts from the source of truth, because those files aren't user content
-- **Git helpers**: `git_init()` (always `--initial-branch=main`), `git_clone()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()` (asks `git var`, so identity resolves exactly as for `git commit`)
+- **Git helpers**: `git_init()` (always `--initial-branch=main`), `git_contract_config()` (`CONTRACT_GIT_CONFIG`: `core.hooksPath`, `merge.ff`, `pull.ff` in a repo that has the contract's `.githooks/`; devops-new, `--clone` and devops-update call it), `git_clone()`, `git_set_remote()`, `git_initial_commit()`, `git_identity_configured()` (asks `git var`, so identity resolves exactly as for `git commit`)
 - **Color output**: `info/ok/skip/warn/error/header()` — auto-disabled when stdout is not a tty
 - **Project types and templates**: `VALID_TYPES` (the `project_type` choices of the templates' `project` template), `TEMPLATES_URL` / `TEMPLATES_REF` (the pinned devops-templates release), `resolve_templates()` (argument → `DEVOPS_TEMPLATES_SRC`/`_REF` → pin; a local source defaults to `HEAD`), `TEMPLATE_LAYERS` (`project`, then `contract`), `KEBAB_RE`
 - **v3 leftovers**: `LEGACY_TOOLKIT_FILES` / `legacy_toolkit_copies()` — the files v3 copied into `~/devops/`; `devops-init` and `devops-test` report them, never delete them
@@ -105,7 +106,7 @@ A change to what projects contain is a devops-templates change and release; then
 
 Scaffolded projects get `AGENTS.md` (from the `project` template, every section `wt doctor` checks), the redirects `.github/copilot-instructions.md` and `.clinerules`, and from the `contract` layer `CLAUDE.md`, `.gemini/settings.json`, `.wtconfig` and the Claude Code rules and guard hook. All of it is defined in devops-templates.
 
-This repo's own root follows the same pattern: `AGENTS.md` (this file) is authoritative; `CLAUDE.md`, `.gemini/settings.json`, `.wtconfig`, `.claude/settings.json` and `.claude/hooks/` come from the `contract` layer (`.copier-answers.contract.yml`); `.github/copilot-instructions.md` and `.clinerules` are hand-kept pointers.
+This repo's own root follows the same pattern: `AGENTS.md` (this file) is authoritative; `CLAUDE.md`, `.gemini/settings.json`, `.wtconfig`, `.claude/settings.json`, `.claude/hooks/` and `.githooks/` come from the `contract` layer (`.copier-answers.contract.yml`); `.github/copilot-instructions.md` and `.clinerules` are hand-kept pointers.
 
 ### Adding a new project type
 

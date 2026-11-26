@@ -41,7 +41,7 @@ library fit together: [docs/system-integration.md](docs/system-integration.md).
 ### Install a release
 
 ```bash
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.1.2
+uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.2.0
 ```
 
 Once per machine, put `~/.local/bin` on `PATH` if it isn't already, then open a new
@@ -55,7 +55,7 @@ uv tool update-shell
 wt --version
 ```
 
-Expected: `wt (devops-workspace 5.1.2)`.
+Expected: `wt (devops-workspace 5.2.0)`.
 
 uv builds the package in its own isolated environment; nothing is installed into
 your system Python. Its one runtime dependency, [Copier](https://copier.readthedocs.io/)
@@ -178,7 +178,7 @@ devops-new --name NAME --type TYPE [options]
 | `--description TEXT` | One sentence: what the project is (README, `AGENTS.md`, `pyproject.toml`) |
 | `--clone URL` | Clone an existing repo into `projects/<name>` instead of scaffolding |
 | `--templates-src URL\|PATH` | devops-templates source; default `$DEVOPS_TEMPLATES_SRC`, else GitHub |
-| `--templates-ref REF` | Templates tag or ref; default `$DEVOPS_TEMPLATES_REF`, else this release's pin (`v1.2.2`); `HEAD` for a local source |
+| `--templates-ref REF` | Templates tag or ref; default `$DEVOPS_TEMPLATES_REF`, else this release's pin (`v1.3.0`); `HEAD` for a local source |
 | `--no-git` | Skip all Git operations |
 | `--no-uv` | Python projects: skip `uv lock` and `uv sync` |
 | `--remote URL` | Set the Git remote `origin` (scaffolded projects only) |
@@ -212,6 +212,15 @@ Copier only updates a clean tree, so the layers go one at a time:
   to <ref>` and continues through all layers (stops on conflicts).
 - `devops-update --dry-run` — shows what each layer would change; writes nothing.
 
+In a contract repo, run it on a worktree, not the main checkout, which takes no
+commits since contract v1.2: `wt new chore/update-templates`, then
+`devops-update .worktrees/chore-update-templates --commit`, and open a pull request.
+On the main checkout it refuses (except `--dry-run`; owner override
+`REPO_ALLOW_MAIN_EDIT=1`). At the end it sets the local git config the contract
+needs — `core.hooksPath=.githooks`, `merge.ff=false`, `pull.ff=only` — once the repo
+has the contract's git hooks (devops-templates v1.3.0 or later). `devops-new` sets
+the same config in a repo it creates, and `devops-new --clone` in a contract repo it clones.
+
 ### `devops-test`
 
 ```bash
@@ -240,6 +249,7 @@ wt status [--strict] [--all | <scan-root>]       # what's in flight; --strict ex
 wt path <type>/<description>                     # print a worktree's path
 wt rm [--unlock] <type>/<description | slug>     # remove a clean worktree + its merged branch (or a merged branch by name)
 wt doctor [<repo-path>]                          # check a repo against the multi-agent-ready contract
+wt locks [--clear] [--min-age <minutes>]         # git lock/temp files left behind; --clear moves them aside
 wt --version
 ```
 
@@ -289,8 +299,8 @@ with Copier: the `project` template, then the `contract` layer (the
 layer records its answers in `.copier-answers.<template>.yml` — commit them; that
 is what `devops-update` reads.
 
-Each toolkit release pins one templates release (`TEMPLATES_REF`, `v1.2.2` in
-v5.1.2), and the toolkit's gate scaffolds every type from exactly that one.
+Each toolkit release pins one templates release (`TEMPLATES_REF`, `v1.3.0` in
+v5.2.0), and the toolkit's gate scaffolds every type from exactly that one.
 
 Python names must also produce a valid import: hard keywords such as `class`
 are refused before rendering (including previews). Use `class-app` instead;

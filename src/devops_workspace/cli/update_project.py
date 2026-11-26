@@ -16,6 +16,14 @@ before the next layer can update:
                              carry on through every layer
     devops-update --dry-run  show what every layer would change; write nothing
 
+In a contract repo (one with a .wtconfig) run it in a worktree, not the main
+checkout: since contract v1.2 the main checkout takes no commits (C2.3, C10.3),
+and the update reaches main through a pull request. The local git config the
+contract needs (core.hooksPath, merge.ff, pull.ff) is set at the end.
+
+    wt new chore/update-templates
+    devops-update .worktrees/chore-update-templates --commit
+
 The target is this toolkit's pinned templates release (the one its gate tests)
 unless --vcs-ref (or DEVOPS_TEMPLATES_REF) says otherwise. A layer already at a
 newer release is left alone; devops-update never downgrades.
@@ -38,6 +46,7 @@ from devops_workspace.workspace import (
     TEMPLATES_URL,
     error,
     git_available,
+    git_contract_config,
     git_identity_configured,
     header,
     info,
@@ -90,6 +99,11 @@ def is_devops_templates(src: str) -> bool:
     return src.rstrip("/").removesuffix(".git").endswith("djfiend/devops-templates")
 
 
+# The owner override shared with the contract's guard hooks (REPO_ALLOW_MAIN_EDIT=1;
+# LIBRARY_ALLOW_MAIN_EDIT=1 is the legacy alias).
+OVERRIDE_VARS = ("REPO_ALLOW_MAIN_EDIT", "LIBRARY_ALLOW_MAIN_EDIT")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     project = Path(args.path).expanduser().resolve()
@@ -107,6 +121,32 @@ def main(argv: list[str] | None = None) -> int:
     top = git(project, "rev-parse", "--show-toplevel")
     if top.returncode != 0 or Path(top.stdout.strip()).resolve() != project:
         error(f"{project} is not the top of a git repository.")
+        return 1
+
+    dirs = git(
+        project,
+        "rev-parse",
+        "--path-format=absolute",
+        "--absolute-git-dir",
+        "--git-common-dir",
+    ).stdout.splitlines()
+    main_checkout = (
+        len(dirs) == 2 and Path(dirs[0]).resolve() == Path(dirs[1]).resolve()
+    )
+    override = any(os.environ.get(v) == "1" for v in OVERRIDE_VARS)
+    if (
+        main_checkout
+        and (project / ".wtconfig").is_file()
+        and not args.dry_run
+        and not override
+    ):
+        error(
+            f"{project} is the main checkout of a contract repo, which takes no commits "
+            "(contract C2.3). Update in a worktree and open a pull request:\n"
+            "    wt new chore/update-templates\n"
+            f"    devops-update {project}/.worktrees/chore-update-templates --commit\n"
+            "  (--dry-run works here; owner-only override: REPO_ALLOW_MAIN_EDIT=1)"
+        )
         return 1
 
     layers = find_layers(project)
@@ -168,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
             warn("Merge conflicts (<<<<<<< markers) in: " + ", ".join(conflicts))
         if not args.commit:
             ok(f"  {la.template}: updated — review `git diff`, run the gate, commit")
+            git_contract_config(project)
             if remaining:
                 info(
                     "  Then run devops-update again for: "
@@ -193,6 +234,9 @@ def main(argv: list[str] | None = None) -> int:
             error(f"git commit failed: {r.stderr.strip()}")
             return 1
         ok(f"  {la.template}: updated to {new} and committed")
+
+    header("Local git config")
+    git_contract_config(project, dry_run=args.dry_run)
 
     header("Done")
     info("  Run the gate (scripts/check.sh) and `wt doctor` before you push.")

@@ -5,6 +5,34 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
+## v5.2.0 — 2026-11-26
+
+Pins devops-templates **v1.3.0** (contract v1.2: enforcement no longer depends on
+the tool). Phase 2 WS C, backlog items 4, 10 and 19.
+
+### Added
+
+- `devops-new` (for a repo it creates, and `--clone`) and `devops-update` set
+  `core.hooksPath=.githooks`, `merge.ff=false` and `pull.ff=only` in a repo that
+  carries the contract's `.githooks/pre-commit`, so its git hooks refuse
+  main-checkout commits for every tool. A repo without the hooks is left alone.
+- `wt doctor`: C10.3 fails unless `core.hooksPath` is `.githooks` and both hooks
+  exist and are executable; C2.5 warns unless `merge.ff=false` and `pull.ff=only`.
+- `wt locks [--clear] [--min-age N]`: lists git's stale lock and temp files across
+  every worktree; `--clear` moves them to `<git-dir>/stale-locks/<UTC>/`, only when
+  no git process runs and each file is at least N minutes old (default 10).
+
+### Changed
+
+- `devops-update` refuses the main checkout of a contract repo (run it in a
+  worktree and open a PR); `--dry-run` still works there, and
+  `REPO_ALLOW_MAIN_EDIT=1` overrides.
+- New scaffolds' CI has an aggregate `check` job, the status the `main` ruleset
+  requires. Existing projects add it by hand (seeded workflow).
+- This repository adopts contract layer v1.3.0 (`.githooks/`), runs the git-hook
+  tests in its gate, has the `check` CI job, and integrates through pull requests
+  with a merge commit (AGENTS.md).
+
 ## v5.1.2 — 2026-11-12
 
 ### Fixed

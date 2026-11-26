@@ -78,3 +78,17 @@ jobs:
         run: |
           git status --porcelain
           test -z "$(git status --porcelain)"
+
+  # The one stable status name the main ruleset requires (contract C10.4): passes
+  # only when every gate matrix job passed.
+  check:
+    name: check
+    if: always()
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every gate job passed
+        env:
+          RESULT: ${{ needs.gate.result }}
+        run: test "$RESULT" = success

@@ -8,10 +8,11 @@
 #   1. python >= 3.10        the running interpreter ($PYTHON) is at least Python 3.10
 #   2. ruff check            lint, explicit rule set in pyproject.toml [tool.ruff]
 #   3. ruff format --check   formatting
-#   4. shellcheck            shell scripts: scripts/, wt (src/devops_workspace/wt/), tests/wt/
+#   4. shellcheck            shell scripts: scripts/, wt (src/devops_workspace/wt/), tests/wt/,
+#                            .githooks/pre-merge-commit
 #   5. actionlint            GitHub Actions workflows (.github/workflows/)
 #   6. compile               every .py compiles under the running Python (no byte-code written)
-#   7. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
+#   7. guard-hook tests      .claude/hooks/tests and .githooks/tests (unittest, temp repos only)
 #   8. wt suite              tests/wt/test_wt.sh (throwaway repos, isolated HOME)
 #   9. package               uv build (wheel + sdist) → uv tool install the wheel into a temp
 #                            tool dir under $PYTHON; every console script answers --help;
@@ -138,7 +139,8 @@ PY
 }
 
 guard_hook_tests() {
-    PYTHONDONTWRITEBYTECODE=1 "$PYTHON" -m unittest discover -s .claude/hooks/tests
+    PYTHONDONTWRITEBYTECODE=1 "$PYTHON" -m unittest discover -s .claude/hooks/tests &&
+        PYTHONDONTWRITEBYTECODE=1 "$PYTHON" -m unittest discover -s .githooks/tests
 }
 
 identity_checks() {
@@ -253,31 +255,44 @@ offline_setup() { # --offline: no network, so the templates come from a local cl
 }
 
 update_checks() {
-    # devops-update against a scaffold: refuses a dirty tree, is a no-op at the pinned ref,
-    # and with --commit brings both layers to a newer template tag, one commit per layer.
-    local ws="$1" sandbox="$2" ref proj tpl log
+    # devops-update against a scaffold: refuses the main checkout (contract C2.3) and a dirty
+    # tree, is a no-op at the pinned ref, and with --commit brings both layers to a newer
+    # template tag, one commit per layer — in a worktree, as AGENTS.md says.
+    local ws="$1" sandbox="$2" ref proj wt tpl log
     ref="$(templates_ref)"
     proj="$ws/projects/gate-python"
 
-    echo "dirty" >>"$proj/README.md"
-    if "$BIN/devops-update" "$proj" >"$sandbox/update-dirty.log" 2>&1 ||
+    if "$BIN/devops-update" "$proj" >"$sandbox/update-main.log" 2>&1 ||
+        ! grep -q "main checkout of a contract repo" "$sandbox/update-main.log"; then
+        cat "$sandbox/update-main.log"
+        echo "  devops-update: expected a refusal in the main checkout" >&2
+        return 1
+    fi
+    echo "  devops-update in the main checkout: refused"
+
+    wt="$proj/.worktrees/chore-update-check"
+    git -C "$proj" worktree add -q -b chore/update-check "$wt" || return 1
+    echo "dirty" >>"$wt/README.md"
+    if "$BIN/devops-update" "$wt" >"$sandbox/update-dirty.log" 2>&1 ||
         ! grep -q "uncommitted changes" "$sandbox/update-dirty.log"; then
         cat "$sandbox/update-dirty.log"
         echo "  devops-update: expected a refusal on a dirty tree" >&2
         return 1
     fi
-    git -C "$proj" checkout -q -- README.md
+    git -C "$wt" checkout -q -- README.md
     echo "  devops-update, dirty tree: refused"
 
-    "$BIN/devops-update" "$proj" >"$sandbox/update-noop.log" 2>&1 ||
+    "$BIN/devops-update" "$wt" >"$sandbox/update-noop.log" 2>&1 ||
         { cat "$sandbox/update-noop.log"; return 1; }
-    if [[ -n "$(git -C "$proj" status --porcelain)" ]] ||
+    if [[ -n "$(git -C "$wt" status --porcelain)" ]] ||
         [[ "$(grep -c ": no changes" "$sandbox/update-noop.log")" != 2 ]]; then
         cat "$sandbox/update-noop.log"
         echo "  devops-update at the pinned ref: expected no changes" >&2
         return 1
     fi
-    echo "  devops-update at $ref: no changes, tree clean"
+    # Nothing changed, so the branch is merged: leave the scaffold as it was.
+    git -C "$proj" worktree remove "$wt" && git -C "$proj" branch -q -d chore/update-check || return 1
+    echo "  devops-update at $ref (in a worktree): no changes, tree clean"
 
     # A newer release: a local templates clone at the pinned ref plus one managed-file change,
     # tagged v99.0.0. A scaffold from that clone, then devops-update --commit to v99.0.0.
@@ -290,17 +305,19 @@ update_checks() {
         { cat "$sandbox/new-update.log"; return 1; }
     printf '# gate: v99.0.0\n' >>"$tpl/project/.editorconfig"
     git -C "$tpl" commit -q -am "gate: managed-file change" && git -C "$tpl" tag v99.0.0
-    "$BIN/devops-update" "$proj" --commit --vcs-ref v99.0.0 >"$sandbox/update-commit.log" 2>&1 ||
+    wt="$proj/.worktrees/chore-update-templates"
+    git -C "$proj" worktree add -q -b chore/update-templates "$wt" || return 1
+    "$BIN/devops-update" "$wt" --commit --vcs-ref v99.0.0 >"$sandbox/update-commit.log" 2>&1 ||
         { cat "$sandbox/update-commit.log"; return 1; }
-    log="$(git -C "$proj" log --format=%s)"
-    if ! grep -q "# gate: v99.0.0" "$proj/.editorconfig" ||
-        ! grep -q "^_commit: v99.0.0" "$proj/.copier-answers.project.yml" ||
-        ! grep -q "^_commit: v99.0.0" "$proj/.copier-answers.contract.yml" ||
+    log="$(git -C "$wt" log --format=%s)"
+    if ! grep -q "# gate: v99.0.0" "$wt/.editorconfig" ||
+        ! grep -q "^_commit: v99.0.0" "$wt/.copier-answers.project.yml" ||
+        ! grep -q "^_commit: v99.0.0" "$wt/.copier-answers.contract.yml" ||
         ! grep -q "chore: update project layer to v99.0.0" <<<"$log" ||
         ! grep -q "chore: update contract layer to v99.0.0" <<<"$log" ||
-        [[ -n "$(git -C "$proj" status --porcelain)" ]]; then
+        [[ -n "$(git -C "$wt" status --porcelain)" ]]; then
         cat "$sandbox/update-commit.log"
-        git -C "$proj" log --oneline
+        git -C "$wt" log --oneline
         echo "  devops-update --commit: expected both layers at v99.0.0, one commit each" >&2
         return 1
     fi
@@ -356,7 +373,12 @@ integration() {
             [[ "$(git -C "$ws/projects/gate-$t" symbolic-ref --short HEAD)" == main ]] &&
                 git -C "$ws/projects/gate-$t" rev-parse -q --verify HEAD >/dev/null ||
                 { cat "$sandbox/new-$t.log"; echo "  gate-$t: no initial commit on main" >&2; exit 1; }
-            echo "  devops-new --type $t: rendered, committed"
+            # Contract C10.3 / C2.5: the local config devops-new sets (not versioned).
+            [[ "$(git -C "$ws/projects/gate-$t" config --get core.hooksPath)" == .githooks &&
+                "$(git -C "$ws/projects/gate-$t" config --get merge.ff)" == false &&
+                "$(git -C "$ws/projects/gate-$t" config --get pull.ff)" == only ]] ||
+                { cat "$sandbox/new-$t.log"; echo "  gate-$t: local contract config not set" >&2; exit 1; }
+            echo "  devops-new --type $t: rendered, committed, contract config set"
         done
 
         "$BIN/devops-new" --name gate-dry --type python --workspace "$ws" --dry-run \
@@ -447,7 +469,7 @@ fi
 step "python >= 3.10"     python_floor
 step "ruff check"         ruff check --no-cache .
 step "ruff format"        ruff format --no-cache --check .
-step "shellcheck"         shellcheck scripts/*.sh src/devops_workspace/wt/wt.sh tests/wt/*.sh
+step "shellcheck"         shellcheck scripts/*.sh src/devops_workspace/wt/wt.sh tests/wt/*.sh .githooks/pre-merge-commit
 step "actionlint"         actionlint
 step "compile"            compile_all
 step "guard-hook tests"   guard_hook_tests

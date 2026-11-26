@@ -233,7 +233,11 @@ mkcompliant() {
   mkdir -p "$1/scripts" "$1/.claude"; printf '#!/bin/sh\nexit 0\n' > "$1/scripts/check.sh"; chmod +x "$1/scripts/check.sh"
   printf '{}\n' > "$1/.claude/settings.json"
   printf '[wt]\n\tbase = main\n\tgate = scripts/check.sh\n' > "$1/.wtconfig"
+  # C10.3: the contract's git hooks (stubs here; their logic is tested in devops-templates).
+  mkdir -p "$1/.githooks"; printf '#!/bin/sh\nexit 0\n' > "$1/.githooks/pre-commit"
+  cp "$1/.githooks/pre-commit" "$1/.githooks/pre-merge-commit"; chmod +x "$1/.githooks/"pre-*
   git -C "$1" add -A && git -C "$1" commit -qm compliant
+  git -C "$1" config core.hooksPath .githooks; git -C "$1" config merge.ff false; git -C "$1" config pull.ff only
 }
 R=$T/r-doc; mkcompliant "$R"
 run wt "$R" doctor;                  rc_is "compliant repo: exit 0" 0; has "...summary" "0 failed, 0 warning(s)"
@@ -269,9 +273,17 @@ run wt "$R" doctor;                  rc_is "interpreter gate, script missing: wa
 hasnt "...not the interpreter" "python3 does not exist"
 printf '[wt]\n\tbase = main\n\tgate = python3 -m unittest\n' > "$R/.wtconfig"
 run wt "$R" doctor;                  rc_is "python3 -m gate: no script to check, exit 0" 0; has "...says so" "module/inline code run by python3"
+R=$T/r-doc6; mkcompliant "$R"
+has "...C10.3 ok on the compliant repo" "commit guard active (core.hooksPath = .githooks)"
+git -C "$R" config --unset core.hooksPath
+run wt "$R" doctor;                  rc_is "core.hooksPath unset: exit 1" 1; has "...says how to fix" "core.hooksPath is 'unset', not .githooks — run: git config core.hooksPath .githooks"
+git -C "$R" config core.hooksPath .githooks; chmod -x "$R/.githooks/pre-merge-commit"
+run wt "$R" doctor;                  rc_is "a hook not executable: exit 1" 1; has "...says so" "pre-merge-commit is not executable"
+chmod +x "$R/.githooks/pre-merge-commit"; git -C "$R" config --unset merge.ff
+run wt "$R" doctor;                  rc_is "merge.ff unset: warn only" 0; has "...C2.5 warning" "merge.ff = unset, pull.ff = only"
 R=$T/r-doc4; mkrepo "$R"
 run wt "$R" doctor;                  rc_is "bare repo (no contract files): exit 1" 1
-for want in "AGENTS.md missing" ".wtconfig missing" "no gate declared" ".claude/settings.local.json is not git-ignored" "warn  C10.1"; do
+for want in "AGENTS.md missing" ".wtconfig missing" "no gate declared" ".claude/settings.local.json is not git-ignored" "warn  C10.1" ".githooks/pre-commit missing" "warn  C2.5"; do
   has "...reports: $want" "$want"
 done
 
@@ -460,6 +472,39 @@ run wt "$R" new add/default; rc_is "unconfigured base still uses origin/HEAD" 0
 check "...origin default resolves to local trunk" [ "$(git -C "$R" rev-parse add/default)" = "$(git -C "$R" rev-parse trunk)" ]
 R=$T/r-legacy-base; mkrepo "$R"; git -C "$R" branch -m main legacy
 run wt "$R" new add/legacy; rc_is "unconfigured repo without main retains current-branch fallback" 0
+
+section "locks"
+# A stub pgrep (first on PATH) decides whether "git is running", so the result does not
+# depend on git processes elsewhere on this machine.
+STUB=$T/stub-bin; mkdir -p "$STUB"
+printf '#!/bin/sh\nexit 1\n' > "$STUB/pgrep"; chmod +x "$STUB/pgrep"   # no git running
+R=$T/r-locks; mkrepo "$R"
+run wt "$R" locks;                   rc_is "no locks: exit 0" 0; has "...says so" "no git lock or temporary files"
+wt "$R" new add/lk >/dev/null 2>&1; git -C "$R" worktree lock --reason "test session" .worktrees/add-lk
+G=$R/.git; old=$(date -d '-1 hour' +%Y%m%d%H%M)
+touch -t "$old" "$G/index.lock" "$G/worktrees/add-lk/index.lock" "$G/objects/tmp_obj_abc"
+mkdir -p "$G/refs/heads/feat"; touch -t "$old" "$G/refs/heads/feat/x.lock"
+run wt "$R/.worktrees/add-lk" locks; rc_is "lists from a worktree: exit 0" 0
+has "...main index.lock" "index.lock"; has "...a worktree's index.lock" "worktrees/add-lk/index.lock"
+has "...ref lock" "refs/heads/feat/x.lock"; has "...temp object" "objects/tmp_obj_abc"; has "...count" "4 file(s)"
+hasnt "...not the worktree's locked marker" "worktrees/add-lk/locked"
+check "...listing changes nothing" [ -e "$G/index.lock" ]
+touch "$G/packed-refs.lock"   # fresh: may be in use
+run env PATH="$STUB:$PATH" bash -c "cd '$R' && bash '$WT' locks --clear"
+rc_is "--clear with a fresh lock: refused" 1; has "...says why" "younger than 10 min"
+check "...nothing moved" [ -e "$G/index.lock" ]
+printf '#!/bin/sh\necho 4242\n' > "$STUB/pgrep"   # git is running
+run env PATH="$STUB:$PATH" bash -c "cd '$R' && bash '$WT' locks --clear --min-age 0"
+rc_is "--clear while git runs: refused" 1; has "...names the pid" "git is running (pid 4242)"
+printf '#!/bin/sh\nexit 1\n' > "$STUB/pgrep"
+run env PATH="$STUB:$PATH" bash -c "cd '$R' && bash '$WT' locks --clear --min-age 0"
+rc_is "--clear: exit 0" 0; has "...nothing deleted" "nothing was deleted"
+check "...locks gone from their place" [ ! -e "$G/index.lock" ] && [ ! -e "$G/worktrees/add-lk/index.lock" ] && [ ! -e "$G/refs/heads/feat/x.lock" ]
+check "...moved aside, paths kept" bash -c "ls '$G'/stale-locks/*/worktrees/add-lk/index.lock '$G'/stale-locks/*/objects/tmp_obj_abc"
+check "...worktree's locked marker untouched" [ -e "$G/worktrees/add-lk/locked" ]
+run wt "$R" locks;                   rc_is "after --clear: clean, stale-locks/ ignored" 0; has "...says so" "no git lock or temporary files"
+run git -C "$R" status --porcelain;  rc_is "git works again" 0
+run wt "$R" locks --min-age x;       rc_is "bad --min-age: exit 1" 1
 
 printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
 (( FAIL == 0 ))

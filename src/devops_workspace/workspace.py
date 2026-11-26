@@ -236,6 +236,47 @@ def git_init(project_path: Path, branch: str = "main", dry_run: bool = False) ->
     return True
 
 
+# Local git config every clone of a contract repo needs (multi-agent ready contract
+# C10.3, C2.5). Git config is not versioned, so devops-new, devops-new --clone and
+# devops-update set it; `wt doctor` checks it.
+CONTRACT_GIT_CONFIG = (
+    ("core.hooksPath", ".githooks"),  # the contract layer's commit guard, every tool
+    ("merge.ff", "false"),  # a plain `git merge` never fast-forwards
+    ("pull.ff", "only"),  # `git pull` never creates a merge commit
+)
+
+
+def git_contract_config(project_path: Path, dry_run: bool = False) -> bool:
+    """Set CONTRACT_GIT_CONFIG in a repo that carries the contract layer's git hooks.
+
+    Idempotent: keys already at their value are reported and left alone. A repo
+    without `.githooks/pre-commit` (no contract layer, or one older than
+    devops-templates v1.3.0) is skipped, so core.hooksPath never points at a missing
+    directory (which would silently disable .git/hooks). Returns True if the repo is
+    a contract repo (config set, or would be in a dry run).
+    """
+    if not (project_path / ".githooks" / "pre-commit").is_file():
+        skip(
+            "  Git:     no .githooks/pre-commit (contract layer v1.3.0 or later) — "
+            "local contract config not set"
+        )
+        return False
+    for key, value in CONTRACT_GIT_CONFIG:
+        rc, current, _ = git_run(["config", "--local", "--get", key], cwd=project_path)
+        if rc == 0 and current == value:
+            skip(f"  Git:     {key} = {value} (already set)")
+            continue
+        if dry_run:
+            ok(f"  DryRun:  git config {key} {value}")
+            continue
+        rc, _, stderr = git_run(["config", "--local", key, value], cwd=project_path)
+        if rc != 0:
+            warn(f"git config {key} {value} failed: {stderr}")
+            continue
+        ok(f"  Git:     {key} = {value}")
+    return True
+
+
 def git_set_remote(project_path: Path, remote_url: str, dry_run: bool = False) -> None:
     if dry_run:
         ok(f"  DryRun:  git remote set origin → {remote_url}")
@@ -332,7 +373,7 @@ VALID_TYPES = ("python", "bash", "generic", "ansible", "docker", "terraform")
 # Override per run with --templates-src/--templates-ref, or for a shell with
 # DEVOPS_TEMPLATES_SRC/DEVOPS_TEMPLATES_REF (a local clone works offline).
 TEMPLATES_URL = "https://github.com/djfiend/devops-templates.git"
-TEMPLATES_REF = "v1.2.2"
+TEMPLATES_REF = "v1.3.0"
 TEMPLATES_SRC_ENV = "DEVOPS_TEMPLATES_SRC"
 TEMPLATES_REF_ENV = "DEVOPS_TEMPLATES_REF"
 
