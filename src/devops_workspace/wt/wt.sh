@@ -616,7 +616,7 @@ cmd_doctor() {
   local hp
   hp=$(gitq -C "$repo" config --get core.hooksPath || true)
   if [[ ! -e $repo/.githooks/pre-commit ]]; then
-    d_fail C10.3 ".githooks/pre-commit missing — update the contract layer (devops-templates v1.2.3 or later): devops-update"
+    d_fail C10.3 ".githooks/pre-commit missing — update the contract layer (devops-templates v1.3.0 or later): devops-update"
   elif [[ $hp != .githooks ]]; then
     d_fail C10.3 "core.hooksPath is '${hp:-unset}', not .githooks — run: git config core.hooksPath .githooks"
   elif [[ ! -x $repo/.githooks/pre-commit || ! -x $repo/.githooks/pre-merge-commit ]]; then

@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-11-15 — devops-workspace v5.1.2 and devops-templates v1.2.2, both published
+**As of:** 2026-11-26 — devops-templates v1.3.0 published; devops-workspace v5.2.0 prepared (pins v1.3.0)
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -118,7 +118,9 @@ flowchart LR
         t120["v1.2.0<br/>2026-10-27<br/>contract v1.1, --offline"]
         t121["v1.2.1<br/>2026-10-29<br/>Python keyword validation"]
         t122["v1.2.2<br/>2026-11-12<br/>scaffold CI pins"]
-        t100 --> t110 --> t111 --> t120 --> t121 --> t122
+        t123["v1.2.3<br/>2026-11-26<br/>python stub fix"]
+        t130["v1.3.0<br/>2026-11-26<br/>contract v1.2, git hooks"]
+        t100 --> t110 --> t111 --> t120 --> t121 --> t122 --> t123 --> t130
     end
     subgraph tkrel["devops-workspace releases"]
         k401["v4.0.1<br/>wt + doctor"]
@@ -127,11 +129,13 @@ flowchart LR
         k510["v5.1.0<br/>2026-10-27<br/>pin v1.2.0, --offline"]
         k511["v5.1.1<br/>2026-10-29<br/>pin v1.2.1, audit fixes"]
         k512["v5.1.2<br/>2026-11-12<br/>pin v1.2.2"]
-        k401 --> k500 --> k501 --> k510 --> k511 --> k512
+        k520["v5.2.0<br/>2026-11-26<br/>pin v1.3.0, git config, wt locks"]
+        k401 --> k500 --> k501 --> k510 --> k511 --> k512 --> k520
     end
     k510 -- "TEMPLATES_REF pins" --> t120
     k511 -- "TEMPLATES_REF pins" --> t121
     k512 -- "TEMPLATES_REF pins" --> t122
+    k520 -- "TEMPLATES_REF pins" --> t130
     t110 -- "README: wt doctor needs<br/>devops-workspace ≥ v4.0.1" --> k401
 ```
 
@@ -143,21 +147,22 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (2026-11-15)
+### Version matrix (2026-11-26)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
-| linux-devops-workspace | v1.2.0 | — (predates the project template) | the toolkit itself; rendered contract files are unchanged in v1.2.1 and v1.2.2 |
+| linux-devops-workspace | v1.3.0 (with v5.2.0) | — (predates the project template) | the toolkit itself; moved from v1.2.0 for the git hooks (`.githooks/`) |
 | devops-templates | v1.2.2 | — | self-applied contract, kept at the latest release (only `_commit` moved) |
 | library | v1.2.2 | — | tracks the latest release by owner decision (only `_commit` moved) |
 | plex-admin-scripts | v1.2.2 | v1.2.2 (python) | predates the templates; adopted with `copier copy`, `project` then `contract` (library backlog item 16; merged 2026-11-15) |
 | terraform-incus-lab, workstation-backup | v1.2.1 | v1.2.1 | scaffolded by v5.1.1; v1.2.2 changes no file they render (their seeded CI gets the setup-uv bump from their own Dependabot), so `devops-update` would move only `_commit` |
-| new scaffolds with v5.1.2 | v1.2.2 | v1.2.2 | via `devops-new`; their gate has `--offline` |
+| new scaffolds with v5.2.0 | v1.3.0 | v1.3.0 | via `devops-new`, which also sets `core.hooksPath`, `merge.ff` and `pull.ff`; their gate has `--offline` |
 
-Re-check with `grep _commit .copier-answers.*.yml` in each repo.
+Re-check with `grep _commit .copier-answers.*.yml` in each repo. The other rows
+move to v1.3.0 with their contract v1.2 adoption PRs (phase 2 WS C).
 The scaffolding pin and a repo's own contract answers are independent. v1.2.1
-changes name validation, not rendered contract files, so the toolkit keeps its
-v1.2.0 contract answers; devops-templates and the library moved to v1.2.1 and then
+changes name validation, not rendered contract files, so the toolkit kept its
+v1.2.0 contract answers until v1.3.0 added the git hooks; devops-templates and the library moved to v1.2.1 and then
 v1.2.2 with `copier update`s that changed only `_commit`, because both track the
 latest release.
 Do not hand-edit answers to align these version numbers.

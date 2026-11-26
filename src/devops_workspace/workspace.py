@@ -251,13 +251,13 @@ def git_contract_config(project_path: Path, dry_run: bool = False) -> bool:
 
     Idempotent: keys already at their value are reported and left alone. A repo
     without `.githooks/pre-commit` (no contract layer, or one older than
-    devops-templates v1.2.3) is skipped, so core.hooksPath never points at a missing
+    devops-templates v1.3.0) is skipped, so core.hooksPath never points at a missing
     directory (which would silently disable .git/hooks). Returns True if the repo is
     a contract repo (config set, or would be in a dry run).
     """
     if not (project_path / ".githooks" / "pre-commit").is_file():
         skip(
-            "  Git:     no .githooks/pre-commit (contract layer v1.2.3 or later) — "
+            "  Git:     no .githooks/pre-commit (contract layer v1.3.0 or later) — "
             "local contract config not set"
         )
         return False
@@ -373,7 +373,7 @@ VALID_TYPES = ("python", "bash", "generic", "ansible", "docker", "terraform")
 # Override per run with --templates-src/--templates-ref, or for a shell with
 # DEVOPS_TEMPLATES_SRC/DEVOPS_TEMPLATES_REF (a local clone works offline).
 TEMPLATES_URL = "https://github.com/djfiend/devops-templates.git"
-TEMPLATES_REF = "v1.2.2"
+TEMPLATES_REF = "v1.3.0"
 TEMPLATES_SRC_ENV = "DEVOPS_TEMPLATES_SRC"
 TEMPLATES_REF_ENV = "DEVOPS_TEMPLATES_REF"
 

@@ -8,10 +8,11 @@
 #   1. python >= 3.10        the running interpreter ($PYTHON) is at least Python 3.10
 #   2. ruff check            lint, explicit rule set in pyproject.toml [tool.ruff]
 #   3. ruff format --check   formatting
-#   4. shellcheck            shell scripts: scripts/, wt (src/devops_workspace/wt/), tests/wt/
+#   4. shellcheck            shell scripts: scripts/, wt (src/devops_workspace/wt/), tests/wt/,
+#                            .githooks/pre-merge-commit
 #   5. actionlint            GitHub Actions workflows (.github/workflows/)
 #   6. compile               every .py compiles under the running Python (no byte-code written)
-#   7. guard-hook tests      .claude/hooks/tests (unittest, temp repos only)
+#   7. guard-hook tests      .claude/hooks/tests and .githooks/tests (unittest, temp repos only)
 #   8. wt suite              tests/wt/test_wt.sh (throwaway repos, isolated HOME)
 #   9. package               uv build (wheel + sdist) → uv tool install the wheel into a temp
 #                            tool dir under $PYTHON; every console script answers --help;
@@ -138,7 +139,8 @@ PY
 }
 
 guard_hook_tests() {
-    PYTHONDONTWRITEBYTECODE=1 "$PYTHON" -m unittest discover -s .claude/hooks/tests
+    PYTHONDONTWRITEBYTECODE=1 "$PYTHON" -m unittest discover -s .claude/hooks/tests &&
+        PYTHONDONTWRITEBYTECODE=1 "$PYTHON" -m unittest discover -s .githooks/tests
 }
 
 identity_checks() {
@@ -467,7 +469,7 @@ fi
 step "python >= 3.10"     python_floor
 step "ruff check"         ruff check --no-cache .
 step "ruff format"        ruff format --no-cache --check .
-step "shellcheck"         shellcheck scripts/*.sh src/devops_workspace/wt/wt.sh tests/wt/*.sh
+step "shellcheck"         shellcheck scripts/*.sh src/devops_workspace/wt/wt.sh tests/wt/*.sh .githooks/pre-merge-commit
 step "actionlint"         actionlint
 step "compile"            compile_all
 step "guard-hook tests"   guard_hook_tests
