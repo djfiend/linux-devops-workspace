@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-11-26 — devops-templates v1.3.0 published; devops-workspace v5.2.0 prepared (pins v1.3.0)
+**As of:** 2026-11-29 — devops-templates v1.3.0 and devops-workspace v5.2.0 (pins v1.3.0) published; contract v1.2 adopted by every project repo, library pending
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -13,7 +13,7 @@ other only through **released tags**:
 | Repo | Visibility | Owns | Ships as |
 |---|---|---|---|
 | `djfiend/library` | private | The rules (`GOVERNANCE.md` § Multi-Agent Operation), project plans, decision log, audit trail | Markdown in git |
-| `djfiend/devops-templates` | public, MIT | **The standard** (multi-agent ready contract v1.1) and **what files a repo contains** (`contract` and `project` Copier templates) | git tags `vX.Y.Z` (PEP 440) |
+| `djfiend/devops-templates` | public, MIT | **The standard** (multi-agent ready contract v1.2) and **what files a repo contains** (`contract` and `project` Copier templates) | git tags `vX.Y.Z` (PEP 440) |
 | `djfiend/linux-devops-workspace` | private | **The tooling** that applies and checks the standard: `devops-*` commands and `wt` (incl. `wt doctor`) | Python package `devops-workspace`, git tags `vX.Y.Z` (SemVer), installed with `uv tool` |
 
 Rule of thumb: *what a repo contains* → devops-templates; *how you create, update,
@@ -42,7 +42,7 @@ flowchart TB
     subgraph tk["djfiend/linux-devops-workspace (private)"]
         cli["devops-new / devops-update<br/>(Copier Python API)"]
         wtt["wt + wt doctor"]
-        pin["TEMPLATES_REF = v1.2.1"]
+        pin["TEMPLATES_REF = v1.3.0"]
     end
 
     subgraph adopters["Adopting repos"]
@@ -147,19 +147,27 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (2026-11-26)
+### Version matrix (2026-11-29)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
 | linux-devops-workspace | v1.3.0 (with v5.2.0) | — (predates the project template) | the toolkit itself; moved from v1.2.0 for the git hooks (`.githooks/`) |
-| devops-templates | v1.2.2 | — | self-applied contract, kept at the latest release (only `_commit` moved) |
-| library | v1.2.2 | — | tracks the latest release by owner decision (only `_commit` moved) |
-| plex-admin-scripts | v1.2.2 | v1.2.2 (python) | predates the templates; adopted with `copier copy`, `project` then `contract` (library backlog item 16; merged 2026-11-15) |
-| terraform-incus-lab, workstation-backup | v1.2.1 | v1.2.1 | scaffolded by v5.1.1; v1.2.2 changes no file they render (their seeded CI gets the setup-uv bump from their own Dependabot), so `devops-update` would move only `_commit` |
+| devops-templates | v1.3.0 | — | self-applied contract, kept at the latest release (PR #10, merge `9f8654c`; only `_commit` moved, the files shipped with the release) |
+| library | v1.2.2 | — | tracks the latest release by owner decision; its v1.3.0 adoption is on `chore/adopt-contract-v1-2`, not yet merged |
+| plex-admin-scripts | v1.3.0 | v1.2.2 (python) | predates the templates; adopted with `copier copy` (library backlog item 16; merged 2026-11-15); contract v1.2 in PR #2, merge `aa9b12d` |
+| terraform-incus-lab | v1.3.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #4, merge `acd42e5` |
+| workstation-backup | v1.3.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #2, merge `eb132fd` |
 | new scaffolds with v5.2.0 | v1.3.0 | v1.3.0 | via `devops-new`, which also sets `core.hooksPath`, `merge.ff` and `pull.ff`; their gate has `--offline` |
 
-Re-check with `grep _commit .copier-answers.*.yml` in each repo. The other rows
-move to v1.3.0 with their contract v1.2 adoption PRs (phase 2 WS C).
+Re-check with `grep _commit .copier-answers.*.yml` in each repo. Each project
+repo's contract v1.2 adoption added the `.githooks/` layer, the aggregate `check`
+CI job (by hand: the workflow is seeded) and a gate step for the hook tests; the
+project layers stay where they were, since v1.2.2–v1.3.0 change only seeded files
+there. Two parts of contract v1.2 are per clone or per host and not in any PR:
+the local `core.hooksPath` / `merge.ff` / `pull.ff` config (C10.3, C2.5), and the
+GitHub ruleset on `main` (C10.4). As of 2026-11-29 no repo has a ruleset or
+branch protection on `main` (`gh api repos/djfiend/<repo>/rules/branches/main`
+returns none for all six); they are owner actions.
 The scaffolding pin and a repo's own contract answers are independent. v1.2.1
 changes name validation, not rendered contract files, so the toolkit kept its
 v1.2.0 contract answers until v1.3.0 added the git hooks; devops-templates and the library moved to v1.2.1 and then
@@ -189,16 +197,16 @@ sequenceDiagram
     AT->>AT: edit contract/ or project/ (+ includes/),<br/>tests, CHANGELOG
     AT->>AT: scripts/check.sh (9 steps)
     Note over AT,AK: optional: prove it in the toolkit BEFORE release<br/>DEVOPS_TEMPLATES_SRC=<templates worktree> scripts/check.sh
-    J->>T: merge --no-ff, push main
+    J->>T: merge the PR with a merge commit<br/>(ruleset: check green)
     T-->>J: CI --strict green on merge commit
     J->>T: tag vX.Y.Z on that commit, push tag
     AK->>AK: bump TEMPLATES_REF, CHANGELOG,<br/>version (+ VALID_TYPES etc. for a new type)
     AK->>AK: scripts/check.sh (11 steps:<br/>every type scaffolded from the new tag)
-    J->>K: merge --no-ff, verify merge CI,<br/>tag, verify version/gate, push tag
+    J->>K: merge the PR with a merge commit, verify merge CI,<br/>pull, tag, verify version/gate, push tag
     Note over J,K: host installation is a separate owner action<br/>uv tool install --force from the released tag
     loop each adopting repo (own chore/ worktree)
         J->>P: devops-update (or copier update --answers-file …)
-        P-->>J: review diff, gate, wt doctor, merge
+        P-->>J: review diff, gate, wt doctor, PR merged with a merge commit
     end
 ```
 
