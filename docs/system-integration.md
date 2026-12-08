@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-11-29 — devops-templates v1.3.0 and devops-workspace v5.2.0 (pins v1.3.0) published; contract v1.2 adopted by every project repo, library pending
+**As of:** 2026-12-08 — devops-templates v1.3.0 and devops-workspace v5.2.0 (pins v1.3.0) published; contract v1.2 adopted by all six repos, each with a `main` ruleset
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -147,13 +147,13 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (2026-11-29)
+### Version matrix (2026-12-08)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
 | linux-devops-workspace | v1.3.0 (with v5.2.0) | — (predates the project template) | the toolkit itself; moved from v1.2.0 for the git hooks (`.githooks/`) |
 | devops-templates | v1.3.0 | — | self-applied contract, kept at the latest release (PR #10, merge `9f8654c`; only `_commit` moved, the files shipped with the release) |
-| library | v1.2.2 | — | tracks the latest release by owner decision; its v1.3.0 adoption is on `chore/adopt-contract-v1-2`, not yet merged |
+| library | v1.3.0 | — | tracks the latest release by owner decision; contract v1.2 in PR #2, merge `ac88eca` (2026-12-08) |
 | plex-admin-scripts | v1.3.0 | v1.2.2 (python) | predates the templates; adopted with `copier copy` (library backlog item 16; merged 2026-11-15); contract v1.2 in PR #2, merge `aa9b12d` |
 | terraform-incus-lab | v1.3.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #4, merge `acd42e5` |
 | workstation-backup | v1.3.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #2, merge `eb132fd` |
@@ -165,9 +165,11 @@ CI job (by hand: the workflow is seeded) and a gate step for the hook tests; the
 project layers stay where they were, since v1.2.2–v1.3.0 change only seeded files
 there. Two parts of contract v1.2 are per clone or per host and not in any PR:
 the local `core.hooksPath` / `merge.ff` / `pull.ff` config (C10.3, C2.5), and the
-GitHub ruleset on `main` (C10.4). As of 2026-11-29 no repo has a ruleset or
-branch protection on `main` (`gh api repos/djfiend/<repo>/rules/branches/main`
-returns none for all six); they are owner actions.
+GitHub ruleset on `main` (C10.4). As of 2026-12-08 all six repos have a ruleset
+named `main`, read back with `gh api repos/djfiend/<repo>/rulesets/<id>`: active,
+no bypass, deletion and force pushes blocked, merge only through a pull request
+with a merge commit (`allowed_merge_methods: [merge]`), and the `check` status
+required. Squash and rebase merging are off in every repo's settings.
 The scaffolding pin and a repo's own contract answers are independent. v1.2.1
 changes name validation, not rendered contract files, so the toolkit kept its
 v1.2.0 contract answers until v1.3.0 added the git hooks; devops-templates and the library moved to v1.2.1 and then
