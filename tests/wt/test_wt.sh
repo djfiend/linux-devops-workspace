@@ -506,5 +506,240 @@ run wt "$R" locks;                   rc_is "after --clear: clean, stale-locks/ i
 run git -C "$R" status --porcelain;  rc_is "git works again" 0
 run wt "$R" locks --min-age x;       rc_is "bad --min-age: exit 1" 1
 
+# ---------------------------------------------------------------------------------------------
+# --json and land. JSON is checked by parsing it with Python (the toolkit's own runtime).
+# jget <python expression over d>: evaluate against the JSON document in $OUT; prints the result.
+jget() { python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); print(eval(sys.argv[1]))' "$1" <<<"$OUT"; }
+jis()  { local got; got=$(jget "$2" 2>&1); if [[ $got == "$3" ]]; then pass "$1"; else fail "$1 (expected $3, got $got)"; fi; }
+# run_out: like run, but keeps stdout only (stderr is the human-readable side of --json).
+run_out() { OUT=$("$@" 2>/dev/null); RC=$?; }
+wtj() { local d=$1; shift; (cd "$d" && bash "$WT" "$@"); }
+
+section "status --json (schema wt.status/1)"
+R=$T/r-json; mkrepo "$R"
+wt "$R" new add/merged >/dev/null 2>&1; commit_in "$R/.worktrees/add-merged" m1; merge_noff "$R" add/merged
+wt "$R" new add/inflight >/dev/null 2>&1; commit_in "$R/.worktrees/add-inflight" i1; echo dirt > "$R/.worktrees/add-inflight/dirt"
+git -C "$R" branch fix/parked add/inflight
+git -C "$R" update-ref refs/codex/turn/1 HEAD
+run_out wtj "$R" status --json;      rc_is "--json: exit 0" 0
+jis "...schema" 'd["schema"]' "wt.status/1"
+jis "...one repo, two worktrees" 'len(d["repos"][0]["worktrees"])' 2
+jis "...issue count matches the text report" 'd["issues"]' "3"
+jis "...merged worktree flagged with its hint" '[w["hint"] for w in d["repos"][0]["worktrees"] if w["merged"]]' "['wt rm add/merged']"
+jis "...dirty count" '[w["dirty"] for w in d["repos"][0]["worktrees"] if w["branch"] == "add/inflight"]' "[1]"
+jis "...parked branch" 'd["repos"][0]["branches"]' "[{'name': 'fix/parked', 'state': 'parked', 'ahead': 1, 'hint': None}]"
+jis "...foreign refs" 'd["repos"][0]["foreign_refs"]' "[{'namespace': 'refs/codex/', 'count': 1}]"
+hasnt "...no human text on stdout" "worktree .worktrees"
+run_out wtj "$R" status --json --strict; rc_is "--json --strict: still exits 1 when flagged" 1
+jis "...and says so" 'd["clean"]' "False"
+R=$T/'r-"json" \ odd'; mkrepo "$R"; wt "$R" new add/x >/dev/null 2>&1
+run_out wtj "$R" status --json;      rc_is "--json: quote and backslash in a path" 0
+jis "...escaped correctly" 'd["repos"][0]["path"]' "$R"
+rm -rf "$R/.worktrees/add-x"
+run_out wtj "$R" status --json;      jis "...unreachable worktree reported" 'd["repos"][0]["worktrees"][0]["unreachable"]' "missing"
+run_out wtj "$T" status --json "$T/r-json"; jis "--json with a scan root" 'len(d["repos"])' 1
+
+section "doctor --json (schema wt.doctor/1)"
+R=$T/r-json-doc; mkrepo "$R"
+run_out wtj "$R" doctor --json;      rc_is "doctor --json on a bare repo: exit 1" 1
+jis "...schema" 'd["schema"]' "wt.doctor/1"
+jis "...failed count matches the checks" 'd["failed"] == sum(c["level"] == "fail" for c in d["checks"]) > 0' "True"
+jis "...a known check" '[c["level"] for c in d["checks"] if c["id"] == "C1.1"]' "['fail']"
+run_out wtj "$T" doctor --json "$R"; jis "...with a repo path" 'd["repo"]' "$R"
+run wt "$R" doctor --bogus;          rc_is "doctor: unknown option" 1
+
+# mkland <name>: a clone of a fresh bare origin, main pushed, merge.ff=false like a contract repo.
+mkland() {
+  local o=$T/$1-origin.git c=$T/$1
+  git init -q --bare "$o" && git -C "$o" symbolic-ref HEAD refs/heads/main
+  mkrepo "$c" && git -C "$c" remote add origin "$o" && git -C "$c" push -q -u origin main 2>/dev/null
+  git -C "$c" config merge.ff false
+}
+# handoff <dir> <subject> [status] [extra-line]: commit a change whose body ends with a handoff block.
+HANDOFF_OK='Handoff:
+  role: test agent
+  scope: f-*
+  status: ready-for-integration
+  index-entries:
+    - INDEX.md: one entry
+  governance-changes: none
+  verified: tests/wt/test_wt.sh
+  not-verified: none
+  open-questions: none
+
+Co-Authored-By: Test Agent <noreply@example.invalid>'
+handoff_commit() {   # <dir> <file> <message>
+  echo "$2" >> "$1/f-$2" && git -C "$1" add "f-$2" && git -C "$1" commit -qm "$3"
+}
+
+section "land --check: the handoff block and the fast-forward refusal"
+R=$T/r-land-chk; mkland r-land-chk
+wt "$R" new feat/good >/dev/null 2>&1; W=$R/.worktrees/feat-good
+commit_in "$W" g0; handoff_commit "$W" g1 "feat(x): good change
+
+Body text.
+
+$HANDOFF_OK"
+run wt "$R" land --check feat/good;  rc_is "valid handoff: landable" 0; has "...says so" "is landable"
+run_out wtj "$R" land --check --json feat/good; rc_is "--json: exit 0" 0
+jis "...schema" 'd["schema"]' "wt.land/1"
+jis "...result" 'd["result"]' "landable"
+jis "...handoff commit is the tip" 'd["handoff"]["commit"]' "$(git -C "$R" rev-parse feat/good)"
+jis "...nothing pushed or merged" '(d["pr"], d["merge_commit"])' "(None, None)"
+echo dirt > "$W/dirt"
+run wt "$R" land --check feat/good;  rc_is "dirty worktree: refused" 1; has "...says why" "uncommitted changes in its worktree"
+rm "$W/dirt"
+handoff_commit "$W" g2 "chore(root): update INDEX.md"
+run wt "$R" land --check feat/good;  rc_is "a chore commit after the handoff: allowed" 0
+commit_in "$R" mainmove; git -C "$W" merge -q --no-edit main
+run wt "$R" land --check feat/good;  rc_is "a merge of main after the handoff: allowed" 0
+git -C "$R" branch other/x main; git -C "$R" checkout -q other/x; commit_in "$R" ox; git -C "$R" checkout -q main
+git -C "$W" merge -q --no-edit other/x
+run wt "$R" land --check feat/good;  rc_is "a merge of another branch after the handoff: refused" 1; has "...says why" "merges something other than main"
+git -C "$W" reset -q --hard HEAD~1
+commit_in "$W" late
+run wt "$R" land --check feat/good;  rc_is "unreviewed work after the handoff: refused" 1; has "...names it" "is not a chore commit"
+git -C "$W" reset -q --hard HEAD~1
+
+wt "$R" new feat/nohandoff >/dev/null 2>&1; commit_in "$R/.worktrees/feat-nohandoff" n1
+run wt "$R" land --check feat/nohandoff; rc_is "no handoff block: refused" 1; has "...says why" "no handoff block"
+run_out wtj "$R" land --check --json feat/nohandoff; rc_is "...--json: exit 1" 1
+jis "...result refused, problem listed" '(d["result"], len(d["problems"]))' "('refused', 1)"
+
+wt "$R" new feat/josh >/dev/null 2>&1
+handoff_commit "$R/.worktrees/feat-josh" j1 "feat(x): needs a decision
+
+${HANDOFF_OK/ready-for-integration/needs-josh}"
+run wt "$R" land --check feat/josh;  rc_is "status needs-josh: refused" 1; has "...says why" "status is 'needs-josh', not ready-for-integration"
+
+wt "$R" new feat/placeholder >/dev/null 2>&1
+handoff_commit "$R/.worktrees/feat-placeholder" p1 "feat(x): unfilled
+
+${HANDOFF_OK/verified: tests\/wt\/test_wt.sh/verified: <gate result; what was actually run, and where>}"
+run wt "$R" land --check feat/placeholder; rc_is "a <placeholder>: refused" 1; has "...names the key" "'verified' still has a placeholder"
+
+wt "$R" new feat/unpicked >/dev/null 2>&1
+handoff_commit "$R/.worktrees/feat-unpicked" u1 "feat(x): status not chosen
+
+${HANDOFF_OK/status: ready-for-integration/status: ready-for-integration | needs-josh | blocked}"
+run wt "$R" land --check feat/unpicked; rc_is "the template's status line left as is: refused" 1
+
+wt "$R" new feat/missing >/dev/null 2>&1
+handoff_commit "$R/.worktrees/feat-missing" m1 "feat(x): short block
+
+${HANDOFF_OK/  open-questions: none
+/}"
+run wt "$R" land --check feat/missing; rc_is "a missing key: refused" 1; has "...names it" "'open-questions' is missing"
+
+wt "$R" new feat/empty >/dev/null 2>&1
+handoff_commit "$R/.worktrees/feat-empty" e1 "feat(x): empty value
+
+${HANDOFF_OK/scope: f-\*/scope:}"
+run wt "$R" land --check feat/empty; rc_is "an empty value: refused" 1; has "...names it" "'scope' is empty"
+
+wt "$R" new feat/twoblocks >/dev/null 2>&1
+handoff_commit "$R/.worktrees/feat-twoblocks" t1 "feat(x): two blocks, the last one counts
+
+${HANDOFF_OK/ready-for-integration/blocked}
+
+$HANDOFF_OK"
+run wt "$R" land --check feat/twoblocks; rc_is "the last block in a message counts" 0
+
+git -C "$R" branch feat/empty-branch main
+run wt "$R" land --check feat/empty-branch; rc_is "nothing ahead of main: refused" 1; has "...as a no-op" "nothing to land"
+run wt "$R" land --check main;       rc_is "the base branch itself: refused" 1
+run wt "$R" land --check feat/nope;  rc_is "no such branch: refused" 1
+run wt "$R" land;                    rc_is "no branch: usage error" 1
+run wt "$R" land --frobnicate x;     rc_is "unknown option: refused" 1
+
+section "land: push, pull request, checks, merge commit, verification (stub gh)"
+# A stub gh on PATH plays GitHub: PRs live in $GHS, `pr merge` makes a real --no-ff merge commit
+# on the bare origin (as GitHub's "Create a merge commit" does), `pr checks` replays $GHS/checks.
+GHB=$T/gh-bin; GHS=$T/gh-state; mkdir -p "$GHB" "$GHS"; export GHS
+cat > "$GHB/gh" <<'STUB'
+#!/usr/bin/env bash
+set -u
+echo "gh $*" >> "$GHS/log"
+origin=$(git remote get-url origin)
+arg() { local want=$1; shift; while [[ $# -gt 0 ]]; do [[ $1 == "$want" ]] && { echo "$2"; return; }; shift; done; }
+case "$1 $2" in
+  "pr list")   b=$(arg --head "$@"); [[ -f $GHS/pr-${b//\//-} ]] && cat "$GHS/pr-${b//\//-}"; exit 0 ;;
+  "pr create") b=$(arg --head "$@"); n=$(( $(cat "$GHS/n" 2>/dev/null || echo 0) + 1 )); echo $n > "$GHS/n"
+               echo "$n https://github.com/o/r/pull/$n" > "$GHS/pr-${b//\//-}"; echo "$b" > "$GHS/branch-$n"
+               arg --body "$@" > "$GHS/body-$n"; echo "https://github.com/o/r/pull/$n"; exit 0 ;;
+  "pr checks") st=pass
+               if [[ -s $GHS/checks ]]; then st=$(head -n1 "$GHS/checks"); sed -i 1d "$GHS/checks"; fi
+               case $st in
+                 pass)    echo "check	pass	1m	https://x"; exit 0 ;;
+                 pending) echo "check	pending	0	https://x"; exit 8 ;;
+                 none)    echo "no required checks reported on the 'x' branch" >&2; exit 1 ;;
+                 *)       echo "check	fail	1m	https://x"; exit 1 ;;
+               esac ;;
+  "pr merge")  n=$3; b=$(cat "$GHS/branch-$n"); sha=$(arg --match-head-commit "$@")
+               [[ $* == *--merge* ]] || { echo "only merge commits allowed" >&2; exit 1; }
+               c=$(mktemp -d); git clone -q "$origin" "$c" || exit 1
+               [[ $(git -C "$c" rev-parse "origin/$b") == "$sha" ]] || { echo "head commit mismatch" >&2; exit 1; }
+               git -C "$c" merge -q --no-ff -m "Merge pull request #$n from o/$b" "origin/$b" && git -C "$c" push -q origin main || exit 1
+               rm -f "$GHS/pr-${b//\//-}"; rm -rf "$c"; exit 0 ;;
+esac
+echo "stub gh: unhandled: $*" >&2; exit 2
+STUB
+chmod +x "$GHB/gh"
+land() { local d=$1; shift; (cd "$d" && env PATH="$GHB:$PATH" WT_LAND_INTERVAL=0 WT_LAND_APPEAR=5 bash "$WT" land "$@"); }
+
+R=$T/r-land; mkland r-land
+wt "$R" new feat/one >/dev/null 2>&1; W=$R/.worktrees/feat-one
+commit_in "$W" o0; handoff_commit "$W" o1 "feat(x): land me
+
+$HANDOFF_OK"
+tip=$(git -C "$R" rev-parse feat/one)
+printf 'none\npending\npass\n' > "$GHS/checks"
+OUT=$(land "$R" --json feat/one 2>"$T/land.err"); RC=$?
+rc_is "land: exit 0" 0
+jis "...result landed" 'd["result"]' "landed"
+jis "...opened PR #1" 'd["pr"]["number"]' 1
+mc=$(git -C "$T/r-land-origin.git" rev-parse main)
+jis "...reports the merge commit" 'd["merge_commit"]' "$mc"
+check "...origin/main is a merge commit with the tip as second parent" [ "$(git -C "$T/r-land-origin.git" rev-parse main^2)" = "$tip" ]
+jis "...local main fast-forwarded" 'd["local_base_synced"]' "True"
+check "...local main = origin/main" [ "$(git -C "$R" rev-parse main)" = "$mc" ]
+check "...waited through 'none' and 'pending'" [ "$(grep -c 'pr checks' "$GHS/log")" = 3 ]
+check "...merged the validated commit only" grep -q -- "--merge --match-head-commit $tip" "$GHS/log"
+check "...PR body carries the handoff" grep -q "status: ready-for-integration" "$GHS/body-1"
+check "...branch and worktree left for the owner" [ -d "$W" ] && git -C "$R" rev-parse -q --verify feat/one >/dev/null
+run wt "$R" status;                  has "...status now shows it merged" "MERGED -> wt rm feat/one"
+OUT=$(cat "$T/land.err");            has "...names Rule 13 cleanup" "cleanup is the owner's"
+run land "$R" feat/one;              rc_is "landing it again: refused" 1; has "...nothing to land" "nothing to land"
+
+wt "$R" new feat/red >/dev/null 2>&1
+handoff_commit "$R/.worktrees/feat-red" r1 "feat(x): red ci
+
+$HANDOFF_OK"
+before=$(git -C "$T/r-land-origin.git" rev-parse main)
+printf 'fail\n' > "$GHS/checks"
+run land "$R" feat/red;              rc_is "failing checks: exit 1" 1; has "...says so" "required checks did not pass"
+check "...nothing merged" [ "$(git -C "$T/r-land-origin.git" rev-parse main)" = "$before" ]
+: > "$GHS/checks"
+run land "$R" feat/red;              rc_is "re-run once green: reuses the open PR and lands" 0; has "...reuses it" "using open pull request #2"
+check "...no second PR" [ ! -e "$GHS/branch-3" ]
+
+wt "$R" new feat/diverged >/dev/null 2>&1; W=$R/.worktrees/feat-diverged
+handoff_commit "$W" d1 "feat(x): diverged
+
+$HANDOFF_OK"
+git -C "$W" push -q origin feat/diverged 2>/dev/null
+git -C "$W" commit -q --amend -m "feat(x): diverged, amended
+
+$HANDOFF_OK"
+run land "$R" feat/diverged;         rc_is "remote branch diverged: refused, never forced" 1; has "...says so" "push of 'feat/diverged' was rejected"
+
+wt "$R" new feat/dirtymain >/dev/null 2>&1
+handoff_commit "$R/.worktrees/feat-dirtymain" dm "feat(x): main checkout dirty
+
+$HANDOFF_OK"
+echo dirt > "$R/dirt"
+run land "$R" feat/dirtymain;        rc_is "dirty main checkout: still lands" 0; has "...but leaves local main alone" "was left alone"
+rm "$R/dirt"
+
 printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
 (( FAIL == 0 ))
