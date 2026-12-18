@@ -5,9 +5,12 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
-## Unreleased
+## v5.3.0 — 2026-12-18
 
-Phase 2 WS B, backlog items 9, 11 and 13.
+Pins devops-templates **v1.4.0** (the contract layer's Claude Code rules ask
+before `wt land`). Phase 2 WS B, backlog items 9, 11 and 13; decisions B-D1..B-D5.
+A `v5.3.0` tag first put on the merge of PR #15 (still version 5.2.0) was deleted
+and re-created on this release's merge commit.
 
 ### Added
 
@@ -22,6 +25,11 @@ Phase 2 WS B, backlog items 9, 11 and 13.
   local base when the main checkout is clean and on it; never removes anything.
 - `--json` for `wt status`, `wt doctor` and `wt land`: one JSON document on stdout
   with a versioned `schema` (`wt.status/1`, `wt.doctor/1`, `wt.land/1`).
+
+### Changed
+
+- `TEMPLATES_REF` v1.3.0 → v1.4.0; this repository's own contract layer moves to
+  v1.4.0 (`.claude/settings.json` gains the `wt land` ask rule).
 
 ## v5.2.0 — 2026-11-26
 
