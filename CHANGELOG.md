@@ -5,6 +5,24 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
+## Unreleased
+
+Phase 2 WS B, backlog items 9, 11 and 13.
+
+### Added
+
+- `wt land [--check] [--json] <branch>`: integrates a topic branch through its pull
+  request with a merge commit. Refuses a branch with nothing ahead of the base,
+  without a valid handoff block (contract C4.3: all eight keys, no `<placeholder>`,
+  `status: ready-for-integration`), with commits after the block other than
+  `chore` commits or merges of the base, or with a dirty worktree. Then pushes
+  (never forced), opens or reuses the PR, waits for the required checks, merges
+  with `gh pr merge --merge --match-head-commit <tip>`, and verifies that the
+  base's new merge commit has the tip as its second parent. Fast-forwards the
+  local base when the main checkout is clean and on it; never removes anything.
+- `--json` for `wt status`, `wt doctor` and `wt land`: one JSON document on stdout
+  with a versioned `schema` (`wt.status/1`, `wt.doctor/1`, `wt.land/1`).
+
 ## v5.2.0 — 2026-11-26
 
 Pins devops-templates **v1.3.0** (contract v1.2: enforcement no longer depends on
