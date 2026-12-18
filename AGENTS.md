@@ -15,7 +15,7 @@ Console scripts (`[project.scripts]` in `pyproject.toml`); each documents its us
 - `devops-update` (`…cli.update_project`) — `copier update` a project's template layers (`--commit`, `--dry-run`)
 - `devops-test` (`…cli.test_workspace`) — read-only validation of a workspace, exits 1 on failure
 - `devops-list` (`…cli.list_projects`) — list projects with git/venv status
-- `wt` (`devops_workspace.wt`, which execs `src/devops_workspace/wt/wt.sh`) — `new`, `status`, `path`, `rm [--unlock]`, `doctor`, `locks [--clear]`
+- `wt` (`devops_workspace.wt`, which execs `src/devops_workspace/wt/wt.sh`) — `new`, `status`, `path`, `rm [--unlock]`, `doctor`, `locks [--clear]`, `land [--check]`; `status`, `doctor` and `land` take `--json`
 
 `devops-init`, `devops-new`, `devops-test` and `devops-list` accept `--workspace PATH`. Run your working tree without a release: `uv tool install --force --editable .` (the v3 root shims were removed in v5.0.0). Copier is imported lazily (`devops_workspace/scaffold.py`), never at module level.
 

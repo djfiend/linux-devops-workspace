@@ -245,10 +245,11 @@ but ahead/behind counts are current.
 
 ```bash
 wt new <type>/<description> [--base <branch>]   # worktree + topic branch under .worktrees/
-wt status [--strict] [--all | <scan-root>]       # what's in flight; --strict exits 1 if anything is flagged
+wt status [--strict] [--json] [--all | <scan-root>]  # what's in flight; --strict exits 1 if anything is flagged
 wt path <type>/<description>                     # print a worktree's path
 wt rm [--unlock] <type>/<description | slug>     # remove a clean worktree + its merged branch (or a merged branch by name)
-wt doctor [<repo-path>]                          # check a repo against the multi-agent-ready contract
+wt doctor [--json] [<repo-path>]                 # check a repo against the multi-agent-ready contract
+wt land [--check] [--json] <branch>              # integrate: handoff + ff checks, push, PR, wait for checks, merge commit, verify
 wt locks [--clear] [--min-age <minutes>]         # git lock/temp files left behind; --clear moves them aside
 wt --version
 ```
@@ -260,6 +261,25 @@ locked worktree needs an explicit `--unlock`. A worktree registered under anothe
 environment's path (a Cowork VM mount, say) is re-linked with `git worktree repair`
 before removal. Rules: the [multi-agent ready contract](https://github.com/djfiend/devops-templates/blob/main/docs/multi-agent-ready-contract.md)
 (djfiend/devops-templates); a repo adopts its files with the `contract` Copier template.
+
+`wt land <branch>` is how a topic branch reaches the base (owner or integrator only;
+it pushes and merges). It refuses, before anything leaves the machine, a branch
+with nothing ahead of the base, without a valid handoff block in its commits
+(all eight keys, no `<placeholder>`, `status: ready-for-integration`), with
+commits after that block other than `chore` commits or merges of the base, or with
+uncommitted changes in its worktree. Then it pushes (never forced), opens the pull
+request or reuses the open one, waits for the required checks (`gh pr checks
+--required`; `WT_LAND_INTERVAL`, `WT_LAND_TIMEOUT`, `WT_LAND_APPEAR` tune the
+polling), merges with `gh pr merge --merge --match-head-commit <tip>`, fetches,
+and verifies that the base's new merge commit has the tip as its second parent.
+It fast-forwards the local base when the main checkout is clean and on it, and
+never removes the branch or worktree (`wt rm` stays the owner's). `--check` runs
+the local checks only, with no network. Needs `gh`, signed in.
+
+`--json` (`status`, `doctor`, `land`) prints one JSON document on stdout, with a
+`schema` field (`wt.status/1`, `wt.doctor/1`, `wt.land/1`); human messages stay on
+stderr and exit codes don't change. A new key keeps the schema version; a renamed or
+removed key bumps it.
 
 An explicit `wt.base` must name an existing **local branch**. If it is missing,
 `doctor` fails, `status` reports the configuration issue (`--strict` fails), and
