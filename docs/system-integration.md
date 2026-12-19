@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-12-18 — devops-templates v1.4.0 and devops-workspace v5.3.0 (pins v1.4.0) published; contract v1.2 adopted by all six repos, each with a `main` ruleset
+**As of:** 2026-12-19 — devops-templates v1.4.0 and devops-workspace v5.3.0 (pins v1.4.0) published; contract layer v1.4.0 in all six repos (four through open PRs), each with a `main` ruleset
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -150,23 +150,25 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (2026-12-18)
+### Version matrix (2026-12-19)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
 | linux-devops-workspace | v1.4.0 (with v5.3.0) | — (predates the project template) | the toolkit itself; v1.4.0 adds the `wt land` ask rule to its `.claude/settings.json` |
-| devops-templates | v1.3.0 (root files already at v1.4.0) | — | self-applied contract, kept at the latest release (PR #10, merge `9f8654c`); the v1.4.0 files shipped in PR #14, `_commit` moves with its next `copier update` |
-| library | v1.3.0 (v1.4.0 pending) | — | tracks the latest release by owner decision; contract v1.2 in PR #2, merge `ac88eca` (2026-12-08) |
-| plex-admin-scripts | v1.3.0 | v1.2.2 (python) | predates the templates; adopted with `copier copy` (library backlog item 16; merged 2026-11-15); contract v1.2 in PR #2, merge `aa9b12d` |
-| terraform-incus-lab | v1.3.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #4, merge `acd42e5` |
-| workstation-backup | v1.3.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #2, merge `eb132fd` |
+| devops-templates | v1.4.0 | — | self-applied contract, kept at the latest release; the v1.4.0 files shipped in PR #14, `_commit` in PR #15 |
+| library | v1.4.0 | — | tracks the latest release by owner decision; contract v1.4.0 in PR #7, merge `bb4eef3` (2026-12-18, the first `wt land`) |
+| plex-admin-scripts | v1.4.0 | v1.2.2 (python) | predates the templates; adopted with `copier copy` (library backlog item 16; merged 2026-11-15); contract v1.2 in PR #2, merge `aa9b12d`; v1.4.0 in PR #4 |
+| terraform-incus-lab | v1.4.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #4, merge `acd42e5`; v1.4.0 in PR #6, which also moves `_src_path` from a local path on mmisadmin02 to the GitHub URL |
+| workstation-backup | v1.4.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #2, merge `eb132fd`; v1.4.0 in PR #4, which also moves `_src_path` from a local path on mmisadmin02 to the GitHub URL |
 | new scaffolds with v5.3.0 | v1.4.0 | v1.4.0 | via `devops-new`, which also sets `core.hooksPath`, `merge.ff` and `pull.ff`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo. Each project
 repo's contract v1.2 adoption added the `.githooks/` layer, the aggregate `check`
 CI job (by hand: the workflow is seeded) and a gate step for the hook tests; the
-project layers stay where they were, since v1.2.2–v1.3.0 change only seeded files
-there. Two parts of contract v1.2 are per clone or per host and not in any PR:
+project layers stay where they were, since v1.2.2–v1.4.0 change only seeded files
+there. Every answers file names the template by its GitHub URL: a local
+`_src_path` (a clone on one host) makes `copier update` fail anywhere else, and
+`devops-update` then treats the layer as a foreign template and ignores the pin. Two parts of contract v1.2 are per clone or per host and not in any PR:
 the local `core.hooksPath` / `merge.ff` / `pull.ff` config (C10.3, C2.5), and the
 GitHub ruleset on `main` (C10.4). As of 2026-12-08 all six repos have a ruleset
 named `main`, read back with `gh api repos/djfiend/<repo>/rulesets/<id>`: active,
