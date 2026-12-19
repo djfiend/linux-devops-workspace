@@ -5,6 +5,20 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
+## Unreleased
+
+### Changed
+
+- The repository is public under the MIT license: `LICENSE`, PEP 639 license
+  metadata (`license = "MIT"`, `license-files`), and `SECURITY.md` (report
+  vulnerabilities privately through GitHub's private vulnerability reporting).
+- Install over HTTPS: `uv tool install git+https://github.com/djfiend/linux-devops-workspace@vX.Y.Z`
+  needs no SSH key or `gh auth`. The old `git+ssh://` URL still works with a key.
+- Docs no longer describe the repo as private, and use `~/devops/dev` /
+  `/home/<user>/…` and "the owner's workstation" instead of a real home path and
+  hostname. References to `djfiend/library` now say it is the owner's private
+  rules repo; the public contract lives in devops-templates.
+
 ## v5.3.0 — 2026-12-18
 
 Pins devops-templates **v1.4.0** (the contract layer's Claude Code rules ask

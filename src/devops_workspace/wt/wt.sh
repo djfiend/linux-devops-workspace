@@ -4,7 +4,8 @@
 # Shipped in the devops-workspace package (linux-devops-workspace repo) and run by the `wt`
 # console script (devops_workspace/wt/__init__.py), which execs bash on this file. Tests:
 # tests/wt/test_wt.sh. Library references below (agents/README.md, GOVERNANCE.md) are in
-# djfiend/library, which defines the multi-agent rules this tool implements.
+# djfiend/library, the owner's private rules repo. Everything a user needs is public: the
+# multi-agent ready contract in djfiend/devops-templates (docs/multi-agent-ready-contract.md).
 #
 #   wt new <type>/<description> [--base <branch>]   create worktree + branch, print its path
 #   wt status [--strict] [--json] [--all | <scan-root>]  what's in flight in THIS repo; --all: every repo under

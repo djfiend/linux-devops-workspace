@@ -12,9 +12,9 @@ other only through **released tags**:
 
 | Repo | Visibility | Owns | Ships as |
 |---|---|---|---|
-| `djfiend/library` | private | The rules (`GOVERNANCE.md` § Multi-Agent Operation), project plans, decision log, audit trail | Markdown in git |
+| `djfiend/library` | private (the owner's own rules repo; not needed to use the toolkit) | The rules (`GOVERNANCE.md` § Multi-Agent Operation), project plans, decision log, audit trail | Markdown in git |
 | `djfiend/devops-templates` | public, MIT | **The standard** (multi-agent ready contract v1.2) and **what files a repo contains** (`contract` and `project` Copier templates) | git tags `vX.Y.Z` (PEP 440) |
-| `djfiend/linux-devops-workspace` | private | **The tooling** that applies and checks the standard: `devops-*` commands and `wt` (incl. `wt doctor`) | Python package `devops-workspace`, git tags `vX.Y.Z` (SemVer), installed with `uv tool` |
+| `djfiend/linux-devops-workspace` | public, MIT | **The tooling** that applies and checks the standard: `devops-*` commands and `wt` (incl. `wt doctor`) | Python package `devops-workspace`, git tags `vX.Y.Z` (SemVer), installed with `uv tool` |
 
 Rule of thumb: *what a repo contains* → devops-templates; *how you create, update,
 or check a repo* → linux-devops-workspace; *why, and the rules agents follow* → library.
@@ -39,7 +39,7 @@ flowchart TB
         inc["includes/ partials"]
     end
 
-    subgraph tk["djfiend/linux-devops-workspace (private)"]
+    subgraph tk["djfiend/linux-devops-workspace (public)"]
         cli["devops-new / devops-update<br/>(Copier Python API)"]
         wtt["wt + wt doctor"]
         pin["TEMPLATES_REF = v1.4.0"]
@@ -304,4 +304,4 @@ Release discipline still applies: the toolkit's `TEMPLATES_REF` only ever names 
 | Enforcement for non-Claude tools is review + gate only | W5 (items 4, 10) |
 | Worktrees don't move between environments; absolute paths | W6 (item 6) |
 | `wt land`, `wt status --json` | item 11 |
-| CI can't run `wt doctor` (toolkit is private, not installed in templates CI) | by design; run on mmisadmin02 |
+| devops-templates CI doesn't run `wt doctor` on scaffolds (possible now the toolkit is public) | follow-up; until then run it locally |
