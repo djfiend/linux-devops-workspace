@@ -33,15 +33,15 @@ library fit together: [docs/system-integration.md](docs/system-integration.md).
 - Linux, Python 3.10+, Git, Bash
 - [uv](https://docs.astral.sh/uv/): `curl -LsSf https://astral.sh/uv/install.sh | sh`
   (then restart the shell, or `source ~/.local/bin/env`)
-- Read access to `github.com/djfiend/linux-devops-workspace` (private): an SSH key
-  on GitHub, or HTTPS with a credential helper such as `gh auth setup-git`
+- Network access to `github.com/djfiend/linux-devops-workspace` (public; no GitHub
+  account or key needed)
 - Network access to `github.com/djfiend/devops-templates` (public) when scaffolding,
   or a local clone of it (see [Templates](#templates))
 
 ### Install a release
 
 ```bash
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.3.0
+uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.3.0
 ```
 
 Once per machine, put `~/.local/bin` on `PATH` if it isn't already, then open a new
@@ -66,7 +66,7 @@ your system Python. Its one runtime dependency, [Copier](https://copier.readthed
 Move to any tag — newer or older — with `--force` (replace `vX.Y.Z`):
 
 ```bash
-uv tool install --force git+ssh://git@github.com/djfiend/linux-devops-workspace@vX.Y.Z
+uv tool install --force git+https://github.com/djfiend/linux-devops-workspace@vX.Y.Z
 ```
 
 See what's installed:
@@ -408,6 +408,10 @@ merge, tag `vX.Y.Z` on the merge commit (the gate fails if they disagree), push.
   releases and stay updatable (`devops-update`); one runtime dependency (Copier),
   installed in the tool's isolated environment
 - **Versioned** — one package, released by git tag, installed and upgraded with `uv tool`
+
+## License and security
+
+[MIT](LICENSE). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ---
 

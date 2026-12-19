@@ -69,9 +69,9 @@ proves every project type against that pin. See
 
 ```mermaid
 flowchart TD
-    A["Prerequisites:<br/>Python 3.10+, git, bash, uv,<br/>GitHub read access to the private repo"] --> B{"Already installed?"}
-    B -- no --> C["uv tool install<br/>git+ssh://…/linux-devops-workspace@vX.Y.Z"]
-    B -- yes --> D["uv tool install --force<br/>git+ssh://…/linux-devops-workspace@vX.Y.Z"]
+    A["Prerequisites:<br/>Python 3.10+, git, bash, uv,<br/>network access to GitHub"] --> B{"Already installed?"}
+    B -- no --> C["uv tool install<br/>git+https://…/linux-devops-workspace@vX.Y.Z"]
+    B -- yes --> D["uv tool install --force<br/>git+https://…/linux-devops-workspace@vX.Y.Z"]
     C --> E["uv tool update-shell<br/>(once per machine)"]
     D --> F["wt --version<br/>→ wt (devops-workspace X.Y.Z)"]
     E --> F
@@ -292,7 +292,7 @@ flowchart LR
 
 | Run | Command | Notes |
 |---|---|---|
-| Local | `scripts/check.sh` | Needs uv and network to GitHub + PyPI; ~8 min (approximate, mmisadmin02) |
+| Local | `scripts/check.sh` | Needs uv and network to GitHub + PyPI; ~8 min (approximate, owner's workstation) |
 | Local, specific Python | `PYTHON=python3.14 scripts/check.sh` | |
 | Unreleased template | `DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates scripts/check.sh` | renders the clone's `HEAD`, uncommitted changes included |
 | Offline (contract C5.4) | `DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates scripts/check.sh --offline` | after one online run; `UV_OFFLINE=1`; renders the clone at the pinned tag (`DEVOPS_TEMPLATES_REF` overrides); the GitHub default-source check is a SKIP; scaffold gates get `--offline`; refused with `--strict` |

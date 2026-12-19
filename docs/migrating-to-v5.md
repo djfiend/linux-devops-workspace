@@ -28,7 +28,7 @@ holds exactly one command.
 ### 1. Install v5 (current: v5.3.0)
 
 ```bash
-uv tool install --reinstall git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.3.0
+uv tool install --reinstall git+https://github.com/djfiend/linux-devops-workspace@v5.3.0
 ```
 
 ```bash

@@ -5,7 +5,8 @@ console script). It builds throwaway git repos under a fresh `mktemp`
 directory with an isolated `HOME` and git config, and never touches this
 checkout. The gate (`scripts/check.sh`, step **wt suite**) runs it.
 
-Imported from djfiend/library `scripts/tests/` at `ac14a3b` (2026-10-10); this
+Imported from djfiend/library (the owner's private rules repo) `scripts/tests/` at
+`ac14a3b` (2026-10-10); this
 repo is the source from v4.0.0 on.
 
 ## Contents

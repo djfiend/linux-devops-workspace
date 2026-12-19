@@ -3,7 +3,7 @@
 **Version:** 5.0 (Copier templates)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.10+, Git, Bash, uv, Linux  
-**Install:** `uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.3.0` (README § Install; upgrading from v4: `docs/migrating-to-v5.md`; from v3: `docs/migrating-to-v4.md` first)
+**Install:** `uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.3.0` (README § Install; upgrading from v4: `docs/migrating-to-v5.md`; from v3: `docs/migrating-to-v4.md` first)
 
 ---
 
@@ -125,7 +125,7 @@ Every `devops-*` command imports from this module.
 from devops_workspace.workspace import resolve_workspace_path
 
 workspace = resolve_workspace_path()
-# → /home/jjohnson/devops/dev
+# → /home/<user>/devops/dev
 
 workspace = resolve_workspace_path("/custom/path")
 # → /custom/path
@@ -562,8 +562,8 @@ sudo apt install git python3
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
-# Install the toolkit (private repo: SSH key on GitHub, or HTTPS + gh auth setup-git)
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v5.3.0
+# Install the toolkit (public repo over HTTPS; no GitHub credentials needed)
+uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.3.0
 uv tool update-shell              # once, if ~/.local/bin is not on PATH
 
 devops-init
@@ -580,7 +580,7 @@ uv tool install --force --editable ~/devops/dev/projects/linux-devops-workspace
 ### Upgrading the toolkit
 
 ```bash
-uv tool install --force git+ssh://git@github.com/djfiend/linux-devops-workspace@vX.Y.Z
+uv tool install --force git+https://github.com/djfiend/linux-devops-workspace@vX.Y.Z
 wt --version
 devops-init                       # refreshes the workspace README; never overwrites yours
 ```

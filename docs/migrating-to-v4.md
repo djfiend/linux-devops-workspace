@@ -9,7 +9,7 @@ workspace, projects, templates) changes.
 
 | | v3.x | v4.0 |
 | --- | --- | --- |
-| How you get it | `git clone`, then `python3 init_workspace.py` | `uv tool install git+ssh://…@v4.0.0` |
+| How you get it | `git clone`, then `python3 init_workspace.py` | `uv tool install git+https://…@v4.0.0` |
 | Commands | `python3 ~/devops/new_project.py …` | `devops-new …` (on `PATH`) |
 | Updates | `git pull` + re-run init (mtime copy to `~/devops/`) | `uv tool install --force …@<new tag>` |
 | `wt` | `~/devops/dev/libraries/library/scripts/wt.sh` | `wt` (on `PATH`) |
@@ -37,22 +37,13 @@ uv --version
 python3 --version
 ```
 
-```bash
-ssh -T git@github.com
-```
-
-Any recent uv; Python 3.10 or newer. The repo is private, so `ssh -T` must greet
-you (`Hi djfiend! You've successfully authenticated…`). Its "does not provide
-shell access" line and exit code 1 are normal.
-
-If `ssh -T` fails, use HTTPS with a credential helper instead
-(`gh auth setup-git`) and replace `git+ssh://git@github.com/` with
-`git+https://github.com/` below.
+Any recent uv; Python 3.10 or newer. The repo is public, so installing over HTTPS
+needs no GitHub key or login.
 
 ### 2. Install the package
 
 ```bash
-uv tool install git+ssh://git@github.com/djfiend/linux-devops-workspace@v4.0.1
+uv tool install git+https://github.com/djfiend/linux-devops-workspace@v4.0.1
 ```
 
 ```bash
@@ -86,8 +77,8 @@ devops-test
 
 ```text
 [WARN] Stale v3 toolkit copies found (no longer updated or used):
-    /home/jjohnson/devops/init_workspace.py
-    /home/jjohnson/devops/lib/workspace.py
+    /home/<user>/devops/init_workspace.py
+    /home/<user>/devops/lib/workspace.py
     …
 ```
 
@@ -123,7 +114,7 @@ a stock toolkit file with no local edits:
 for f in init_workspace.py new_project.py test_workspace.py list_projects.py lib/workspace.py; do printf '%-22s %s\n' "$f" "$(git -C ~/devops/dev/projects/linux-devops-workspace log --all --format=%h --find-object="$(git hash-object "$f")" | head -1)"; done
 ```
 
-Example (from mmisadmin02, 2026-10-14):
+Example (from the owner's workstation, 2026-10-14):
 
 ```text
 init_workspace.py      6fb7407
@@ -195,7 +186,7 @@ contract holds.
 ## Upgrading later
 
 ```bash
-uv tool install --force git+ssh://git@github.com/djfiend/linux-devops-workspace@vX.Y.Z
+uv tool install --force git+https://github.com/djfiend/linux-devops-workspace@vX.Y.Z
 ```
 
 ```bash
@@ -231,6 +222,6 @@ investigating.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `devops-init: command not found` | `~/.local/bin` not on `PATH` | `uv tool update-shell`, open a new shell; or `uv tool dir --bin` to see where the commands are |
-| `uv tool install` asks for a username / `Permission denied (publickey)` | No access to the private repo | `ssh -T git@github.com`; add your key, or use HTTPS + `gh auth setup-git` |
+| `uv tool install` asks for a username / `Permission denied (publickey)` | The repo was private before 2026-12; an old SSH URL needs a key | Use the `git+https://github.com/…` URL; the repo is public |
 | `wt --version` shows an old version | An older install shadows it | `uv tool list`; `command -v wt` — remove any old `wt` symlink in `~/.local/bin` or `~/bin` |
 | `note: list_projects.py is deprecated` | Running a v3 root shim from the clone | Use `devops-list` |
