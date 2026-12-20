@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-12-19 — devops-templates v1.4.0 and devops-workspace v5.3.0 (pins v1.4.0) published; contract layer v1.4.0 in all six repos (four through open PRs), each with a `main` ruleset
+**As of:** 2026-12-20 — devops-templates v1.5.0 published; devops-workspace v5.3.1 (pins v1.5.0) in its release PR, v5.3.0 (pins v1.4.0) the latest tag; contract layer v1.4.0 in five repos and v1.5.0 in linux-devops-workspace (with v5.3.1), each with a `main` ruleset
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -42,7 +42,7 @@ flowchart TB
     subgraph tk["djfiend/linux-devops-workspace (public)"]
         cli["devops-new / devops-update<br/>(Copier Python API)"]
         wtt["wt + wt doctor"]
-        pin["TEMPLATES_REF = v1.4.0"]
+        pin["TEMPLATES_REF = v1.5.0"]
     end
 
     subgraph adopters["Adopting repos"]
@@ -121,7 +121,8 @@ flowchart LR
         t123["v1.2.3<br/>2026-11-26<br/>python stub fix"]
         t130["v1.3.0<br/>2026-11-26<br/>contract v1.2, git hooks"]
         t140["v1.4.0<br/>2026-12-18<br/>wt land ask rule"]
-        t100 --> t110 --> t111 --> t120 --> t121 --> t122 --> t123 --> t130 --> t140
+        t150["v1.5.0<br/>2026-12-20<br/>owner question"]
+        t100 --> t110 --> t111 --> t120 --> t121 --> t122 --> t123 --> t130 --> t140 --> t150
     end
     subgraph tkrel["devops-workspace releases"]
         k401["v4.0.1<br/>wt + doctor"]
@@ -132,13 +133,15 @@ flowchart LR
         k512["v5.1.2<br/>2026-11-12<br/>pin v1.2.2"]
         k520["v5.2.0<br/>2026-11-26<br/>pin v1.3.0, git config, wt locks"]
         k530["v5.3.0<br/>2026-12-18<br/>pin v1.4.0, wt land, --json"]
-        k401 --> k500 --> k501 --> k510 --> k511 --> k512 --> k520 --> k530
+        k531["v5.3.1<br/>2026-12-20<br/>pin v1.5.0"]
+        k401 --> k500 --> k501 --> k510 --> k511 --> k512 --> k520 --> k530 --> k531
     end
     k510 -- "TEMPLATES_REF pins" --> t120
     k511 -- "TEMPLATES_REF pins" --> t121
     k512 -- "TEMPLATES_REF pins" --> t122
     k520 -- "TEMPLATES_REF pins" --> t130
     k530 -- "TEMPLATES_REF pins" --> t140
+    k531 -- "TEMPLATES_REF pins" --> t150
     t110 -- "README: wt doctor needs<br/>devops-workspace ≥ v4.0.1" --> k401
 ```
 
@@ -150,22 +153,22 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (2026-12-19)
+### Version matrix (2026-12-20)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
-| linux-devops-workspace | v1.4.0 (with v5.3.0) | — (predates the project template) | the toolkit itself; v1.4.0 adds the `wt land` ask rule to its `.claude/settings.json` |
-| devops-templates | v1.4.0 | — | self-applied contract, kept at the latest release; the v1.4.0 files shipped in PR #14, `_commit` in PR #15 |
+| linux-devops-workspace | v1.5.0 (with v5.3.1) | — (predates the project template) | the toolkit itself; v1.4.0 added the `wt land` ask rule to its `.claude/settings.json`; v1.5.0 only records `owner: Josh` in the answers file |
+| devops-templates | v1.4.0 | — | self-applied contract, kept at the latest release; the v1.4.0 files shipped in PR #14, `_commit` in PR #15; its own update to v1.5.0 is still to do |
 | library | v1.4.0 | — | tracks the latest release by owner decision; contract v1.4.0 in PR #7, merge `bb4eef3` (2026-12-18, the first `wt land`) |
 | plex-admin-scripts | v1.4.0 | v1.2.2 (python) | predates the templates; adopted with `copier copy` (library backlog item 16; merged 2026-11-15); contract v1.2 in PR #2, merge `aa9b12d`; v1.4.0 in PR #4 |
 | terraform-incus-lab | v1.4.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #4, merge `acd42e5`; v1.4.0 in PR #6, which also moves `_src_path` from a local path on mmisadmin02 to the GitHub URL |
 | workstation-backup | v1.4.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #2, merge `eb132fd`; v1.4.0 in PR #4, which also moves `_src_path` from a local path on mmisadmin02 to the GitHub URL |
-| new scaffolds with v5.3.0 | v1.4.0 | v1.4.0 | via `devops-new`, which also sets `core.hooksPath`, `merge.ff` and `pull.ff`; their gate has `--offline` |
+| new scaffolds with v5.3.1 | v1.5.0 | v1.5.0 | via `devops-new`, which also sets `core.hooksPath`, `merge.ff` and `pull.ff`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo. Each project
 repo's contract v1.2 adoption added the `.githooks/` layer, the aggregate `check`
 CI job (by hand: the workflow is seeded) and a gate step for the hook tests; the
-project layers stay where they were, since v1.2.2–v1.4.0 change only seeded files
+project layers stay where they were, since v1.2.2–v1.5.0 change only seeded files
 there. Every answers file names the template by its GitHub URL: a local
 `_src_path` (a clone on one host) makes `copier update` fail anywhere else, and
 `devops-update` then treats the layer as a foreign template and ignores the pin. Two parts of contract v1.2 are per clone or per host and not in any PR:
