@@ -7,11 +7,19 @@ summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
 ## Unreleased
 
+The repository went public under the MIT license on 2026-12-19, with secret
+scanning, push protection and private vulnerability reporting turned on.
+
+### Added
+
+- `LICENSE` (MIT) and PEP 639 license metadata in `pyproject.toml`
+  (`license = "MIT"`, `license-files = ["LICENSE"]`); the wheel ships the license
+  under `dist-info/licenses/`.
+- `SECURITY.md`: report vulnerabilities privately through GitHub's private
+  vulnerability reporting; only the latest release gets fixes.
+
 ### Changed
 
-- The repository is public under the MIT license: `LICENSE`, PEP 639 license
-  metadata (`license = "MIT"`, `license-files`), and `SECURITY.md` (report
-  vulnerabilities privately through GitHub's private vulnerability reporting).
 - Install over HTTPS: `uv tool install git+https://github.com/djfiend/linux-devops-workspace@vX.Y.Z`
   needs no SSH key or `gh auth`. The old `git+ssh://` URL still works with a key.
 - Docs no longer describe the repo as private, and use `~/devops/dev` /
