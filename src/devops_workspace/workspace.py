@@ -373,7 +373,7 @@ VALID_TYPES = ("python", "bash", "generic", "ansible", "docker", "terraform")
 # Override per run with --templates-src/--templates-ref, or for a shell with
 # DEVOPS_TEMPLATES_SRC/DEVOPS_TEMPLATES_REF (a local clone works offline).
 TEMPLATES_URL = "https://github.com/djfiend/devops-templates.git"
-TEMPLATES_REF = "v1.4.0"
+TEMPLATES_REF = "v1.5.0"
 TEMPLATES_SRC_ENV = "DEVOPS_TEMPLATES_SRC"
 TEMPLATES_REF_ENV = "DEVOPS_TEMPLATES_REF"
 

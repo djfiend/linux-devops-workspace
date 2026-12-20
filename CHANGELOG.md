@@ -5,13 +5,28 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
-## Unreleased
+## v5.3.1 — 2026-12-20
+
+Pins devops-templates **v1.5.0** (a new `owner` question, default `Josh`, that
+names who a repo's agents answer to in the seeded `AGENTS.md`). The repository
+went public under the MIT license on 2026-12-19, with secret scanning, push
+protection and private vulnerability reporting turned on. No toolkit code changes
+besides the pin. The tag goes on the merge of this release's PR.
+
+### Added
+
+- `LICENSE` (MIT) and PEP 639 license metadata in `pyproject.toml`
+  (`license = "MIT"`, `license-files = ["LICENSE"]`); the wheel ships the license
+  under `dist-info/licenses/`.
+- `SECURITY.md`: report vulnerabilities privately through GitHub's private
+  vulnerability reporting; only the latest release gets fixes.
 
 ### Changed
 
-- The repository is public under the MIT license: `LICENSE`, PEP 639 license
-  metadata (`license = "MIT"`, `license-files`), and `SECURITY.md` (report
-  vulnerabilities privately through GitHub's private vulnerability reporting).
+- `TEMPLATES_REF` v1.4.0 → v1.5.0. `devops-new` renders with the default answer,
+  so new scaffolds' `AGENTS.md` names `Josh` as before; only the merge and cleanup
+  lines are reworded. This repository's own contract layer moves to v1.5.0, which
+  only records `owner: Josh` in `.copier-answers.contract.yml`.
 - Install over HTTPS: `uv tool install git+https://github.com/djfiend/linux-devops-workspace@vX.Y.Z`
   needs no SSH key or `gh auth`. The old `git+ssh://` URL still works with a key.
 - Docs no longer describe the repo as private, and use `~/devops/dev` /

@@ -25,17 +25,17 @@ New flags on `devops-new`: `--description`, `--templates-src`, `--templates-ref`
 Do these one at a time and check each result before moving on. Every code block
 holds exactly one command.
 
-### 1. Install v5 (current: v5.3.0)
+### 1. Install v5 (current: v5.3.1)
 
 ```bash
-uv tool install --reinstall git+https://github.com/djfiend/linux-devops-workspace@v5.3.0
+uv tool install --reinstall git+https://github.com/djfiend/linux-devops-workspace@v5.3.1
 ```
 
 ```bash
 wt --version
 ```
 
-Expected: `wt (devops-workspace 5.3.0)`. `--reinstall` makes uv resolve the new
+Expected: `wt (devops-workspace 5.3.1)`. `--reinstall` makes uv resolve the new
 dependency (Copier) instead of reusing the v4 environment.
 
 ### 2. Validate the workspace
@@ -49,7 +49,7 @@ devops-test
 ```
 
 Expected: `PASSED`, with a **Scaffolding** section (`Copier 9.x`, `Templates: …
-@ v1.4.0  reachable`) and one warning, `Unused: ~/devops/dev/templates`.
+@ v1.5.0  reachable`) and one warning, `Unused: ~/devops/dev/templates`.
 
 ### 3. Remove the unused v4 templates
 
@@ -92,11 +92,11 @@ repo). Run Copier from the worktree, with the repository's own name as
 `repo_name`:
 
 ```bash
-copier copy --vcs-ref v1.4.0 -d template=project -d project_type=<type> -d repo_name=<repo> https://github.com/djfiend/devops-templates.git .
+copier copy --vcs-ref v1.5.0 -d template=project -d project_type=<type> -d repo_name=<repo> https://github.com/djfiend/devops-templates.git .
 ```
 
 ```bash
-copier copy --vcs-ref v1.4.0 -d template=contract -d repo_name=<repo> https://github.com/djfiend/devops-templates.git .
+copier copy --vcs-ref v1.5.0 -d template=contract -d repo_name=<repo> https://github.com/djfiend/devops-templates.git .
 ```
 
 `repo_name` defaults to the destination folder's name. In a worktree that is the
@@ -154,5 +154,5 @@ git clone https://github.com/djfiend/devops-templates.git ~/devops/dev/projects/
 export DEVOPS_TEMPLATES_SRC=~/devops/dev/projects/devops-templates
 ```
 
-Pin a release with `DEVOPS_TEMPLATES_REF=v1.4.0`; without it a local clone renders
+Pin a release with `DEVOPS_TEMPLATES_REF=v1.5.0`; without it a local clone renders
 its `HEAD`.
