@@ -5,6 +5,17 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
+## Unreleased (planned v5.4.0)
+
+### Added
+
+- `devops-new --owner NAME`: answers the templates' `owner` question (devops-templates
+  v1.5.0+) for both layers, so the seeded `AGENTS.md` names that person as the one
+  whose messages carry authority, who merges and who approves cleanup. Without the
+  flag the templates' default (`Josh`) applies, as before. Blank and multi-line names
+  are refused before anything is written; a name the contract layer did not record
+  (older templates, or `--force` over an existing answers file) gets a warning.
+
 ## v5.3.1 — 2026-12-20
 
 Pins devops-templates **v1.5.0** (a new `owner` question, default `Josh`, that

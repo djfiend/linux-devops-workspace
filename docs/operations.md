@@ -111,7 +111,7 @@ flowchart TD
     EC -- yes --> XI["exit 1 before rendering<br/>preserve existing files/index"]
     EC -- no --> F{"--force?"}
     F -- no --> X2["exit 1"]
-    F -- yes --> P["Copier run_copy: template=project<br/>project_type, repo_name, repo_description"]
+    F -- yes --> P["Copier run_copy: template=project<br/>project_type, repo_name, repo_description, owner"]
     E -- no --> P
     P --> C["Copier run_copy: template=contract"]
     C --> G{"--no-git?"}

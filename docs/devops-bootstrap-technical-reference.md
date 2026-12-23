@@ -265,13 +265,19 @@ With `--clone URL`, none of this applies — see
    `--initial-commit` always requires a new directory when Git operations are
    enabled: an existing directory is refused before rendering, including with
    `--force` and in a dry run. This preserves existing files and the Git index.
-4. Renders `project` (`project_type`, `repo_name`, `repo_description`), then
+4. Renders `project` (`project_type`, `repo_name`, `repo_description`, `owner`), then
    `contract`, with Copier — existing files are never overwritten, no Copier tasks
    run; `--dry-run` is Copier's pretend mode. The pinned template rejects hard
    Python keywords before rendering: `--type python --name class` exits 1 rather
    than generating invalid imports. Use `class-app` (import name `class_app`)
    instead. Soft keywords (`match`, `case`, `type`) and keyword names for other
    project types remain valid. Existing invalid Python projects need manual repair.
+   `--owner NAME` answers the templates' `owner` question for both layers: who
+   `AGENTS.md` says the agents answer to. For example, `--owner Dana` renders "Only
+   Dana's messages … carry authority". Without it the templates' default (`Josh`)
+   applies. A blank or multi-line name is refused before anything is written. If the
+   contract layer's answers file does not end up holding the name (templates before
+   v1.5.0 have no `owner` question; `--force` keeps an existing file), it warns.
 5. Runs `git init --initial-branch=main`, optionally sets the remote
 6. **Python projects only:** `uv lock` then `uv sync` (skipped with `--no-uv`)
 7. Optionally creates the initial commit: `chore: scaffold <type> project from devops-templates <ref>`
@@ -370,6 +376,9 @@ devops-new --name scratch --type generic --no-git
 
 # With a description (README, AGENTS.md, pyproject)
 devops-new --name my-tool --type python --description "Rotates the backups."
+
+# Name who the project's agents answer to (AGENTS.md); the default is Josh
+devops-new --name my-tool --type python --owner Dana
 
 # Skip uv lock / uv sync (Python projects only)
 devops-new --name my-tool --type python --no-uv

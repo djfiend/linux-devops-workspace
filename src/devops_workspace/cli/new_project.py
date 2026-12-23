@@ -10,6 +10,7 @@ Usage:
     devops-new --name my-tool --type python
     devops-new --name infra --type terraform --initial-commit
     devops-new --name my-tool --type python --description "Rotates the backups."
+    devops-new --name my-tool --type python --owner Dana      # who AGENTS.md answers to
     devops-new --name scratch --type generic --no-git
     devops-new --name my-tool --type python --no-uv           # skip uv lock / sync
 
@@ -71,6 +72,17 @@ def validate_name(name: str) -> bool:
     return False
 
 
+def validate_owner(owner: str) -> bool:
+    """The owner lands mid-sentence in AGENTS.md, so it must be one non-blank line."""
+    if owner.strip() and owner.isprintable():
+        return True
+    error(
+        "--owner must be a name on one line, not blank and without control characters\n"
+        "  (e.g. --owner Dana). Omit it to use the templates' default."
+    )
+    return False
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Scaffold a new project from devops-templates (Copier), "
@@ -105,10 +117,17 @@ def parse_args() -> argparse.Namespace:
         help="One sentence: what the project is (README, AGENTS.md, pyproject)",
     )
     parser.add_argument(
+        "--owner",
+        metavar="NAME",
+        help="Who the project's agents answer to, named in AGENTS.md: whose messages "
+        "carry authority, who merges, who approves cleanup "
+        "(default: the templates' own default)",
+    )
+    parser.add_argument(
         "--clone",
         metavar="URL",
         help="Clone an existing repo into projects/<name> instead of "
-        "scaffolding. --type/--description/--initial-commit/--remote and the "
+        "scaffolding. --type/--description/--owner/--initial-commit/--remote and the "
         "template options are ignored in this mode.",
     )
     parser.add_argument("--workspace", metavar="PATH", help="Override workspace root")
@@ -268,9 +287,14 @@ def main() -> int:
     project_dir = projects / args.name
     src, ref = resolve_templates(args.templates_src, args.templates_ref)
 
+    if args.owner is not None:
+        args.owner = args.owner.strip(" ")
+
     header("New Project")
     info(f"  Name:      {args.name}")
     info(f"  Type:      {args.type}")
+    if args.owner is not None:
+        info(f"  Owner:     {args.owner}")
     info(f"  Workspace: {workspace}")
     info(f"  Path:      {project_dir}")
     info(f"  Templates: {src} @ {ref}")
@@ -278,6 +302,8 @@ def main() -> int:
         info("  Mode:      DRY RUN")
 
     if not validate_name(args.name):
+        return 1
+    if args.owner is not None and not validate_owner(args.owner):
         return 1
 
     exists = project_dir.exists()
@@ -301,15 +327,18 @@ def main() -> int:
     header("Rendering templates (project, then contract)")
     ensure_dir(projects, dry_run=args.dry_run)
     ensure_dir(project_dir, dry_run=args.dry_run)
+    data = {"repo_name": args.name, "repo_description": args.description}
+    if args.owner is not None:
+        data["owner"] = args.owner
     try:
-        from devops_workspace.scaffold import copy_layers
+        from devops_workspace.scaffold import answer_recorded, copy_layers
 
         copy_layers(
             project_dir,
             src,
             ref,
             project_type=args.type,
-            data={"repo_name": args.name, "repo_description": args.description},
+            data=data,
             pretend=args.dry_run,
         )
     except Exception as exc:  # Copier, git and network errors all end up here
@@ -324,6 +353,16 @@ def main() -> int:
         ok("  DryRun:  project + contract layers (nothing written)")
     else:
         ok(f"  Rendered: {args.type} project + contract layer")
+        if args.owner is not None and not answer_recorded(
+            project_dir, "contract", "owner", args.owner
+        ):
+            warn(
+                f"--owner {args.owner} was not recorded in .copier-answers.contract.yml: "
+                "the templates\n"
+                "  have no owner question (added in v1.5.0), or --force kept an existing "
+                "file.\n"
+                "  Check who AGENTS.md names."
+            )
 
     if args.no_git:
         skip("  Git:     skipped (--no-git)")

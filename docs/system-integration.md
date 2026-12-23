@@ -153,13 +153,13 @@ The coupling runs **both ways**:
 | Templates → toolkit | `wt doctor` implements the contract's machine checks; the templates' gate runs `wt doctor` on renders when `wt` is installed | a new or changed machine-checkable contract rule needs a **toolkit** release too |
 | Both → agents | `.claude/settings.json` allow rules match the installed `wt …` commands | renaming a `wt` subcommand is a breaking change for the contract layer |
 
-### Version matrix (2026-12-20)
+### Version matrix (2026-12-20; devops-templates and library rows 2026-12-23)
 
 | Repo | Contract layer `_commit` | Project layer | Notes |
 |---|---|---|---|
 | linux-devops-workspace | v1.5.0 (with v5.3.1) | — (predates the project template) | the toolkit itself; v1.4.0 added the `wt land` ask rule to its `.claude/settings.json`; v1.5.0 only records `owner: Josh` in the answers file |
-| devops-templates | v1.4.0 | — | self-applied contract, kept at the latest release; the v1.4.0 files shipped in PR #14, `_commit` in PR #15; its own update to v1.5.0 is still to do |
-| library | v1.4.0 | — | tracks the latest release by owner decision; contract v1.4.0 in PR #7, merge `bb4eef3` (2026-12-18, the first `wt land`) |
+| devops-templates | v1.5.0 | — | self-applied contract, kept at the latest release; v1.5.0 in PR #19, merge `3cb0670` (2026-12-22) |
+| library | v1.5.0 | — | tracks the latest release by owner decision; contract v1.4.0 in PR #7, merge `bb4eef3` (2026-12-18, the first `wt land`); v1.5.0 in PR #13, merge `e9a9ac2` (2026-12-22) |
 | plex-admin-scripts | v1.4.0 | v1.2.2 (python) | predates the templates; adopted with `copier copy` (library backlog item 16; merged 2026-11-15); contract v1.2 in PR #2, merge `aa9b12d`; v1.4.0 in PR #4 |
 | terraform-incus-lab | v1.4.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #4, merge `acd42e5`; v1.4.0 in PR #6, which also moves `_src_path` from a local path on mmisadmin02 to the GitHub URL |
 | workstation-backup | v1.4.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #2, merge `eb132fd`; v1.4.0 in PR #4, which also moves `_src_path` from a local path on mmisadmin02 to the GitHub URL |

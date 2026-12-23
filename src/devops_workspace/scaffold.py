@@ -73,6 +73,24 @@ def copy_layers(
     run_copy(src, dst, data={**data, "template": "contract"}, **common)
 
 
+def answer_recorded(project: Path, template: str, question: str, value: str) -> bool:
+    """True if a layer's answers file holds value for question.
+
+    Copier silently drops data for a question the template does not have (an older
+    templates release), and copy_layers never overwrites an existing answers file.
+    """
+    import yaml  # PyYAML comes with Copier; lazy for the same reason
+
+    path = project / f".copier-answers.{template}.yml"
+    if not path.is_file():
+        return False
+    try:
+        answers = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError:  # an existing file kept by --force
+        return False
+    return isinstance(answers, dict) and answers.get(question) == value
+
+
 @dataclass
 class Layer:
     template: str
