@@ -25,17 +25,17 @@ New flags on `devops-new`: `--description`, `--templates-src`, `--templates-ref`
 Do these one at a time and check each result before moving on. Every code block
 holds exactly one command.
 
-### 1. Install v5 (current: v5.3.1)
+### 1. Install v5 (current: v5.4.0)
 
 ```bash
-uv tool install --reinstall git+https://github.com/djfiend/linux-devops-workspace@v5.3.1
+uv tool install --reinstall git+https://github.com/djfiend/linux-devops-workspace@v5.4.0
 ```
 
 ```bash
 wt --version
 ```
 
-Expected: `wt (devops-workspace 5.3.1)`. `--reinstall` makes uv resolve the new
+Expected: `wt (devops-workspace 5.4.0)`. `--reinstall` makes uv resolve the new
 dependency (Copier) instead of reusing the v4 environment.
 
 ### 2. Validate the workspace

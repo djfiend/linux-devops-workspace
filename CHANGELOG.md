@@ -5,7 +5,11 @@ Notable changes to devops-workspace, newest first. Versions are git tags
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before v5.0.0 are
 summarised in `docs/devops-bootstrap-technical-reference.md` (version history).
 
-## Unreleased (planned v5.4.0)
+## v5.4.0 — 2026-12-24
+
+Lets anyone scaffold projects that name them, not Josh, as the person the agents
+answer to. Still pins devops-templates **v1.5.0**. The tag goes on the merge of this
+release's PR.
 
 ### Added
 

@@ -1,6 +1,6 @@
 # System Integration — devops-workspace, devops-templates and the library
 
-**As of:** 2026-12-20 — devops-templates v1.5.0 published; devops-workspace v5.3.1 (pins v1.5.0) in its release PR, v5.3.0 (pins v1.4.0) the latest tag; contract layer v1.4.0 in five repos and v1.5.0 in linux-devops-workspace (with v5.3.1), each with a `main` ruleset
+**As of:** 2026-12-24 — devops-templates v1.5.0 published; devops-workspace v5.4.0 (pins v1.5.0) in its release PR, v5.3.1 (pins v1.5.0) the latest tag; contract layer v1.5.0 in linux-devops-workspace, devops-templates and library, v1.4.0 in the other three repos when last checked (2026-12-20), each with a `main` ruleset
 **Audience:** anyone changing either repo, or working out where a change belongs
 **Related:** [operations guide](operations.md) (running the toolkit) ·
 [devops-templates operations guide](https://github.com/djfiend/devops-templates/blob/main/docs/operations.md)
@@ -134,7 +134,8 @@ flowchart LR
         k520["v5.2.0<br/>2026-11-26<br/>pin v1.3.0, git config, wt locks"]
         k530["v5.3.0<br/>2026-12-18<br/>pin v1.4.0, wt land, --json"]
         k531["v5.3.1<br/>2026-12-20<br/>pin v1.5.0"]
-        k401 --> k500 --> k501 --> k510 --> k511 --> k512 --> k520 --> k530 --> k531
+        k540["v5.4.0<br/>2026-12-24<br/>devops-new --owner"]
+        k401 --> k500 --> k501 --> k510 --> k511 --> k512 --> k520 --> k530 --> k531 --> k540
     end
     k510 -- "TEMPLATES_REF pins" --> t120
     k511 -- "TEMPLATES_REF pins" --> t121
@@ -142,6 +143,7 @@ flowchart LR
     k520 -- "TEMPLATES_REF pins" --> t130
     k530 -- "TEMPLATES_REF pins" --> t140
     k531 -- "TEMPLATES_REF pins" --> t150
+    k540 -- "TEMPLATES_REF pins" --> t150
     t110 -- "README: wt doctor needs<br/>devops-workspace ≥ v4.0.1" --> k401
 ```
 
@@ -163,7 +165,7 @@ The coupling runs **both ways**:
 | plex-admin-scripts | v1.4.0 | v1.2.2 (python) | predates the templates; adopted with `copier copy` (library backlog item 16; merged 2026-11-15); contract v1.2 in PR #2, merge `aa9b12d`; v1.4.0 in PR #4 |
 | terraform-incus-lab | v1.4.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #4, merge `acd42e5`; v1.4.0 in PR #6, which also moves `_src_path` from a local path on mmisadmin02 to the GitHub URL |
 | workstation-backup | v1.4.0 | v1.2.1 | scaffolded by v5.1.1; contract v1.2 in PR #2, merge `eb132fd`; v1.4.0 in PR #4, which also moves `_src_path` from a local path on mmisadmin02 to the GitHub URL |
-| new scaffolds with v5.3.1 | v1.5.0 | v1.5.0 | via `devops-new`, which also sets `core.hooksPath`, `merge.ff` and `pull.ff`; their gate has `--offline` |
+| new scaffolds with v5.4.0 | v1.5.0 | v1.5.0 | via `devops-new`, which also sets `core.hooksPath`, `merge.ff` and `pull.ff`; their gate has `--offline` |
 
 Re-check with `grep _commit .copier-answers.*.yml` in each repo. Each project
 repo's contract v1.2 adoption added the `.githooks/` layer, the aggregate `check`
