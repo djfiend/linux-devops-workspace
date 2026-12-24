@@ -3,7 +3,7 @@
 **Version:** 5.0 (Copier templates)  
 **Replaces:** PowerShell scripts (`Initialize-DevWorkspace.ps1`, `New-DevProject.ps1`, `Test-DevWorkspace.ps1`)  
 **Requirements:** Python 3.10+, Git, Bash, uv, Linux  
-**Install:** `uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.3.1` (README § Install; upgrading from v4: `docs/migrating-to-v5.md`; from v3: `docs/migrating-to-v4.md` first)
+**Install:** `uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.4.0` (README § Install; upgrading from v4: `docs/migrating-to-v5.md`; from v3: `docs/migrating-to-v4.md` first)
 
 ---
 
@@ -572,7 +572,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.local/bin/env
 
 # Install the toolkit (public repo over HTTPS; no GitHub credentials needed)
-uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.3.1
+uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.4.0
 uv tool update-shell              # once, if ~/.local/bin is not on PATH
 
 devops-init
@@ -743,6 +743,10 @@ For the full template (gate, CI, agent files), scaffold a fresh project with
 `copier copy` (devops-templates README).
 
 ---
+
+Workspace model v5.4.0 — still pins devops-templates v1.5.0. New `devops-new
+--owner NAME` answers its `owner` question for both layers, so projects can name
+someone other than Josh in `AGENTS.md`. Release notes: `CHANGELOG.md`.
 
 Workspace model v5.3.1 — pins devops-templates v1.5.0, which adds the `owner`
 question (default `Josh`) that names who a repo's agents answer to in the seeded

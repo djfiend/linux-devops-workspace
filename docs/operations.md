@@ -1,6 +1,6 @@
 # devops-workspace — Operations Guide
 
-**Applies to:** devops-workspace v5.3.1 (pins devops-templates `v1.5.0`)
+**Applies to:** devops-workspace v5.4.0 (pins devops-templates `v1.5.0`)
 **Audience:** the owner (Josh) and agents running day-to-day work with the toolkit
 **Related:** [README](../README.md) (install, command reference) ·
 [technical reference](devops-bootstrap-technical-reference.md) (module internals) ·

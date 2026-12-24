@@ -41,7 +41,7 @@ library fit together: [docs/system-integration.md](docs/system-integration.md).
 ### Install a release
 
 ```bash
-uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.3.1
+uv tool install git+https://github.com/djfiend/linux-devops-workspace@v5.4.0
 ```
 
 Once per machine, put `~/.local/bin` on `PATH` if it isn't already, then open a new
@@ -55,7 +55,7 @@ uv tool update-shell
 wt --version
 ```
 
-Expected: `wt (devops-workspace 5.3.1)`.
+Expected: `wt (devops-workspace 5.4.0)`.
 
 uv builds the package in its own isolated environment; nothing is installed into
 your system Python. Its one runtime dependency, [Copier](https://copier.readthedocs.io/)
@@ -321,7 +321,7 @@ layer records its answers in `.copier-answers.<template>.yml` — commit them; t
 is what `devops-update` reads.
 
 Each toolkit release pins one templates release (`TEMPLATES_REF`, `v1.5.0` in
-v5.3.1), and the toolkit's gate scaffolds every type from exactly that one.
+v5.4.0), and the toolkit's gate scaffolds every type from exactly that one.
 
 Python names must also produce a valid import: hard keywords such as `class`
 are refused before rendering (including previews). Use `class-app` instead;
