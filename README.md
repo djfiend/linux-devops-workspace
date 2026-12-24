@@ -127,7 +127,7 @@ git config --global user.name  "Your Name"
 git config --global user.email "you@example.com"
 
 # 3. First project
-devops-new --name my-first-project --type python --initial-commit
+devops-new --name my-first-project --type python --owner "Your Name" --initial-commit
 devops-list
 cd ~/devops/dev/projects/my-first-project && scripts/check.sh && wt doctor
 ```
@@ -140,7 +140,7 @@ devops-new --clone git@github.com:org/repo.git --name custom-name
 ```
 
 This clones straight into `projects/<name>` (name defaults to the repo name) and
-skips templating — no `--type`, `--initial-commit`, or `--remote`. `devops-list`
+skips templating — no `--type`, `--owner`, `--initial-commit`, or `--remote`. `devops-list`
 picks it up via file-signature detection (scaffolded projects record their type in
 `.copier-answers.project.yml`). Don't use `--remote URL` for this; that
 flag only sets `origin` on a freshly scaffolded, empty repo.
@@ -176,6 +176,7 @@ devops-new --name NAME --type TYPE [options]
 | `--name NAME` | Project name, **kebab-case** (required; it becomes the package / image name). Optional with `--clone` |
 | `--type TYPE` | Project type (see [Project types](#project-types)); default `generic` |
 | `--description TEXT` | One sentence: what the project is (README, `AGENTS.md`, `pyproject.toml`) |
+| `--owner NAME` | Who the project's agents answer to, named in the seeded `AGENTS.md`: whose messages carry authority, who merges, who approves cleanup. Default: the templates' own (`Josh`), so **set it if you are not Josh**. Needs templates v1.5.0+; warns if it was not recorded |
 | `--clone URL` | Clone an existing repo into `projects/<name>` instead of scaffolding |
 | `--templates-src URL\|PATH` | devops-templates source; default `$DEVOPS_TEMPLATES_SRC`, else GitHub |
 | `--templates-ref REF` | Templates tag or ref; default `$DEVOPS_TEMPLATES_REF`, else this release's pin (`v1.5.0`); `HEAD` for a local source |
